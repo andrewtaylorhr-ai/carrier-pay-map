@@ -107,6 +107,9 @@ export function TrackerApp() {
     .map(([n]) => n)
     .sort((a, b) => a.localeCompare(b));
   const attNames = [...ordered, ...traineeRows];
+  // Once training is done (in quality control) they're already submitting
+  // drivers, so they get a numbers row too.
+  const subNames = [...ordered, ...traineeRows.filter((n) => trainees[n].stage === "qc")];
   const formerWithData = recruiters.filter((r) => getRecruiterStatus(r) === "inactive" && rows[r]).length;
   const [dragging, setDragging] = useState<string[] | null>(null);
   const [dropAt, setDropAt] = useState<{ name: string; after: boolean } | null>(null);
@@ -225,7 +228,7 @@ export function TrackerApp() {
   );
 
   // column totals
-  const colSum = (fn: (r: TrackerRow | undefined) => number) => ordered.reduce((n, name) => n + fn(rows[name]), 0);
+  const colSum = (fn: (r: TrackerRow | undefined) => number) => subNames.reduce((n, name) => n + fn(rows[name]), 0);
   const grandSubs = colSum(totalSubs);
   const grandHires = colSum(totalHires);
 
@@ -379,7 +382,7 @@ export function TrackerApp() {
           <button type="button" className={`ghostBtn${headOpen ? " active" : ""}`} onClick={() => setHeadOpen((o) => !o)}>
             <Palette size={14} /> Header colors
           </button>
-          <button type="button" className="primaryBtn" onClick={() => exportTrackerToExcel(ym, ordered, rows, attNames)}>
+          <button type="button" className="primaryBtn" onClick={() => exportTrackerToExcel(ym, subNames, rows, attNames)}>
             <Download size={14} /> Download Excel
           </button>
         </div>
@@ -484,16 +487,24 @@ export function TrackerApp() {
                 </tr>
               </thead>
               <tbody>
-                {ordered.map((name, ri) => {
+                {subNames.map((name, ri) => {
                     const r = rows[name];
                       let c = 0;
+                      const trainee = ri >= ordered.length;
                       return (
-                        <tr key={name} {...rowDnD(name)}>
-                          {numCell(name, ri)}
+                        <tr key={name} {...(trainee ? {} : rowDnD(name))}>
+                          {trainee ? (
+                            <td className="stick num" style={{ background: NEW_RECRUITER_COLOR }}>
+                              {ri - ordered.length + 1}
+                            </td>
+                          ) : (
+                            numCell(name, ri)
+                          )}
                           <td className="stick name">
                             {name}
                             {isFormer(name) ? <span className="formerTag">Former</span> : null}
                             {isNew(name) ? <span className="newTag">New</span> : null}
+                            {trainee ? <span className="newTag">In QC</span> : null}
                           </td>
                           <td className="stick c1">{num(`${name} DQP`, r?.dqp, (v) => updateRow(name, (x) => ({ ...x, dqp: v ?? undefined })), ri, c++)}</td>
                           <td className="stick c2">{num(`${name} at DQP`, r?.atDqp, (v) => updateRow(name, (x) => ({ ...x, atDqp: v ?? undefined })), ri, c++)}</td>

@@ -452,7 +452,8 @@ function SetupPanel({ onClose }: { onClose: () => void }) {
             <button type="button" className="ghostBtn !inline-flex !h-6 !px-2 align-middle" onClick={copy}>
               {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy the code"}
             </button>{" "}
-            Then click Deploy function.
+            Then click Deploy function. In the function&apos;s <b>Settings</b>, turn <b>off</b> &ldquo;Verify JWT with legacy secret&rdquo; and save; the code checks that
+            you&apos;re signed in itself.
           </span>
         </li>
         <li className={step}>

@@ -30,6 +30,12 @@ const json = (body, status = 200) =>
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
+    // only signed-in managers (checked here, so "Verify JWT with legacy
+    // secret" can stay off in the function's settings)
+    const who = await fetch(Deno.env.get("SUPABASE_URL") + "/auth/v1/user", {
+      headers: { Authorization: req.headers.get("authorization") || "", apikey: req.headers.get("apikey") || Deno.env.get("SUPABASE_ANON_KEY") || "" },
+    });
+    if (!who.ok) return json({ error: "Sign in as a manager to review calls." }, 401);
     const path = new URL(req.url).pathname;
     if (path.endsWith("/transcribe")) return json(await transcribe(req));
     if (path.endsWith("/score")) return json(await score(await req.json()));
@@ -51,12 +57,14 @@ const FILLERS = new Set(["uh", "um", "uhm", "er", "ah", "hmm", "mm"]);
 async function transcribe(req) {
   const key = Deno.env.get("DEEPGRAM_API_KEY");
   if (!key) throw new Error("DEEPGRAM_API_KEY isn't set in the Edge Function secrets.");
+  const audio = await req.arrayBuffer();
+  if (!audio.byteLength) throw new Error("The recording didn't arrive. Try again.");
   const res = await fetch(
     "https://api.deepgram.com/v1/listen?model=nova-3&language=en&smart_format=true&diarize=true&filler_words=true&utterances=true",
     {
       method: "POST",
       headers: { Authorization: "Token " + key, "Content-Type": req.headers.get("content-type") || "audio/mpeg" },
-      body: req.body,
+      body: audio,
     }
   );
   if (!res.ok) throw new Error("Deepgram: " + (await res.text()).slice(0, 300));

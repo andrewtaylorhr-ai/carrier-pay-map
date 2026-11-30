@@ -57,12 +57,24 @@ export const overallScore = (r: Pick<CallScores, "skills">) =>
 
 export const scoreColor = (n: number) => (n >= 8 ? "#4ade80" : n >= 6 ? "#f5b84a" : "#ff6b6e");
 
+// a little over Supabase's own limit for one function run
+const STEP_TIMEOUT_MS = 160_000;
+
 async function call<T>(step: string, body: Blob | object, contentType?: string): Promise<T> {
   const { data, error } = await sb().functions.invoke(`review-call/${step}`, {
     body: body as Blob,
     headers: contentType ? { "Content-Type": contentType } : undefined,
+    timeout: STEP_TIMEOUT_MS,
   });
   if (error) {
+    // no answer at all: timed out, offline, or the function isn't deployed
+    // (an undeployed function fails the browser's CORS check)
+    if (error.name === "FunctionsFetchError") {
+      const cause = (error as { context?: { name?: string } }).context;
+      if (cause?.name === "TimeoutError" || cause?.name === "AbortError")
+        throw new Error("The review took too long and was stopped. Try a shorter recording, or check review-call → Logs in Supabase.");
+      throw new Error("Couldn't reach the review-call function. Check your internet, and that it's deployed in Supabase (see Setup).");
+    }
     // the function's own message, when it sent one
     let msg = error.message;
     try {
@@ -71,9 +83,7 @@ async function call<T>(step: string, body: Blob | object, contentType?: string):
     } catch {
       // keep the general message
     }
-    // a function that isn't deployed fails the browser's CORS check, so it
-    // shows up as a send failure rather than a 404
-    if (/not found|404|failed to send/i.test(msg)) msg = "The review-call function isn't set up in Supabase yet. Open Setup on this page.";
+    if (/not found|404/i.test(msg)) msg = "The review-call function isn't set up in Supabase yet. Open Setup on this page.";
     throw new Error(msg);
   }
   return data as T;

@@ -101,11 +101,12 @@ export function TrackerApp() {
     .sort((a, b) => isFormer(a.r) - isFormer(b.r) || pos(a.r) - pos(b.r) || a.i - b.i)
     .map((x) => x.r);
   // People in training or quality control (not on the recruiter list yet)
-  // get attendance rows too, below the recruiters.
+  // get attendance rows too, below the recruiters, in the order they were
+  // dragged (by name until then).
   const traineeRows = Object.entries(trainees)
     .filter(([n, t]) => (t.stage === "training" || t.stage === "qc") && !recruiters.includes(n))
     .map(([n]) => n)
-    .sort((a, b) => a.localeCompare(b));
+    .sort((a, b) => pos(a) - pos(b) || a.localeCompare(b));
   const attNames = [...ordered, ...traineeRows];
   // Once training is done (in quality control) they're already submitting
   // drivers, so they get a numbers row too.
@@ -113,7 +114,8 @@ export function TrackerApp() {
   const formerWithData = recruiters.filter((r) => getRecruiterStatus(r) === "inactive" && rows[r]).length;
   const [dragging, setDragging] = useState<string[] | null>(null);
   const [dropAt, setDropAt] = useState<{ name: string; after: boolean } | null>(null);
-  const rowColor = (r: string) => (isFormer(r) ? FORMER_ROW_COLOR : isNew(r) ? NEW_RECRUITER_COLOR : data.rowColors?.[r] ?? DEFAULT_ROW_COLOR);
+  const rowColor = (r: string) =>
+    isFormer(r) ? FORMER_ROW_COLOR : isNew(r) || traineeRows.includes(r) ? NEW_RECRUITER_COLOR : data.rowColors?.[r] ?? DEFAULT_ROW_COLOR;
   // numbering starts again at 1 wherever the row color changes (one block per team color)
   const blockNo = ordered.reduce<number[]>((acc, r, i) => {
     acc.push(i > 0 && rowColor(r) === rowColor(ordered[i - 1]) ? acc[i - 1] + 1 : 1);
@@ -291,9 +293,12 @@ export function TrackerApp() {
       return { ...d, rowColors };
     });
   // Drag a row by its # cell (all selected rows move together if it is one of them).
-  const rowDnD = (name: string) => ({
+  // Recruiters move among recruiters, trainees among trainees.
+  const rowDnD = (name: string) => {
+    const group = ordered.includes(name) ? ordered : traineeRows;
+    return {
     onDragOver: (e: DragEvent<HTMLTableRowElement>) => {
-      if (!dragging) return;
+      if (!dragging || !group.includes(dragging[0])) return;
       e.preventDefault();
       const box = e.currentTarget.getBoundingClientRect();
       const after = e.clientY > box.top + box.height / 2;
@@ -301,11 +306,12 @@ export function TrackerApp() {
     },
     onDrop: (e: DragEvent<HTMLTableRowElement>) => {
       e.preventDefault();
-      if (dragging && dropAt && !dragging.includes(dropAt.name)) {
-        const rest = ordered.filter((r) => !dragging.includes(r));
+      if (dragging && dropAt && group.includes(dropAt.name) && !dragging.includes(dropAt.name)) {
+        const rest = group.filter((r) => !dragging.includes(r));
         const at = rest.indexOf(dropAt.name) + (dropAt.after ? 1 : 0);
-        const moved = ordered.filter((r) => dragging.includes(r));
-        setData((d) => ({ ...d, rowOrder: [...rest.slice(0, at), ...moved, ...rest.slice(at)] }));
+        const moved = group.filter((r) => dragging.includes(r));
+        const next = [...rest.slice(0, at), ...moved, ...rest.slice(at)];
+        setData((d) => ({ ...d, rowOrder: group === ordered ? [...next, ...traineeRows] : [...ordered, ...next] }));
       }
       setDragging(null);
       setDropAt(null);
@@ -318,9 +324,10 @@ export function TrackerApp() {
     ]
       .filter(Boolean)
       .join(" ") || undefined,
-  });
+    };
+  };
 
-  const numCell = (name: string, i: number) => (
+  const numCell = (name: string, n: number) => (
     <td
       className={`stick num pickable${picked.includes(name) ? " picked" : ""}`}
       style={{ background: rowColor(name) }}
@@ -337,7 +344,7 @@ export function TrackerApp() {
       }}
       title="Click to select for coloring (Shift = range, Ctrl = add) · drag to move the row"
     >
-      {blockNo[i]}
+      {n}
     </td>
   );
 
@@ -492,14 +499,8 @@ export function TrackerApp() {
                       let c = 0;
                       const trainee = ri >= ordered.length;
                       return (
-                        <tr key={name} {...(trainee ? {} : rowDnD(name))}>
-                          {trainee ? (
-                            <td className="stick num" style={{ background: NEW_RECRUITER_COLOR }}>
-                              {ri - ordered.length + 1}
-                            </td>
-                          ) : (
-                            numCell(name, ri)
-                          )}
+                        <tr key={name} {...rowDnD(name)}>
+                          {numCell(name, trainee ? ri - ordered.length + 1 : blockNo[ri])}
                           <td className="stick name">
                             {name}
                             {isFormer(name) ? <span className="formerTag">Former</span> : null}
@@ -616,14 +617,8 @@ export function TrackerApp() {
                       const c = attendanceCounts(r);
                       const trainee = ri >= ordered.length;
                       return (
-                        <tr key={name} {...(trainee ? {} : rowDnD(name))}>
-                          {trainee ? (
-                            <td className="stick num" style={{ background: NEW_RECRUITER_COLOR }}>
-                              {ri - ordered.length + 1}
-                            </td>
-                          ) : (
-                            numCell(name, ri)
-                          )}
+                        <tr key={name} {...rowDnD(name)}>
+                          {numCell(name, trainee ? ri - ordered.length + 1 : blockNo[ri])}
                           <td className="stick name">
                             {name}
                             {isFormer(name) ? <span className="formerTag">Former</span> : null}

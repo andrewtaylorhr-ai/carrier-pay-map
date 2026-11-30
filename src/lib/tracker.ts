@@ -171,6 +171,20 @@ export const totalSubs = (r?: TrackerRow) => sum(r?.sub);
 export const totalHires = (r?: TrackerRow) => sum(r?.hire);
 export const appToHire = (subs: number, hires: number) => (subs ? `${((hires / subs) * 100).toFixed(1)}%` : "—");
 
+// A month's typed rows with the submissions counted from the Driver Pipeline
+// emails filled in; a number typed by hand stays when it's higher.
+export function withEmailSubs(typed: Record<string, TrackerRow>, emailSubs: Record<string, Record<number, number>>): Record<string, TrackerRow> {
+  if (!Object.keys(emailSubs).length) return typed;
+  const out = { ...typed };
+  for (const [name, byDay] of Object.entries(emailSubs)) {
+    const r = out[name] || {};
+    const sub = { ...(r.sub || {}) };
+    for (const [d, n] of Object.entries(byDay)) sub[d] = Math.max(sub[d] ?? 0, n);
+    out[name] = { ...r, sub };
+  }
+  return out;
+}
+
 export function attendanceCounts(r?: TrackerRow) {
   const c: Record<Attendance, number> = { P: 0, L: 0, A: 0, O: 0 };
   Object.values(r?.att || {}).forEach((a) => c[a]++);

@@ -27,6 +27,7 @@ import {
   totalHires,
   totalSubs,
   weekSubs,
+  withEmailSubs,
   type Attendance,
   type HireNote,
   type TrackerData,
@@ -63,18 +64,7 @@ export function TrackerApp() {
   // Submissions from the Driver Pipeline emails fill the day cells; a number
   // typed by hand stays when it's higher.
   const emailSubs = useMemo(() => submissionsByDay(pipeline, ym), [pipeline, ym]);
-  const rows = useMemo(() => {
-    const typed = data.months[ym] || {};
-    if (!Object.keys(emailSubs).length) return typed;
-    const out = { ...typed };
-    for (const [name, byDay] of Object.entries(emailSubs)) {
-      const r = out[name] || {};
-      const sub = { ...(r.sub || {}) };
-      for (const [d, n] of Object.entries(byDay)) sub[d] = Math.max(sub[d] ?? 0, n);
-      out[name] = { ...r, sub };
-    }
-    return out;
-  }, [data.months, ym, emailSubs]);
+  const rows = useMemo(() => withEmailSubs(data.months[ym] || {}, emailSubs), [data.months, ym, emailSubs]);
   const now = new Date();
   const today = ym === thisMonth() ? now.getDate() : null;
 

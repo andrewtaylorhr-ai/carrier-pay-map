@@ -12,6 +12,7 @@ import { MonthlyTrendCard } from "@/components/dashboard/MonthlyTrendCard";
 import { ReportsHeader } from "./ReportsHeader";
 import { ReportsStats } from "./ReportsStats";
 import { MonthlyReportSection } from "./MonthlyReportSection";
+import { AutoMonthlyReport } from "./AutoMonthlyReport";
 import { ManagerInsightsCard } from "./ManagerInsightsCard";
 import { StateAssignmentTable } from "./StateAssignmentTable";
 import { CarrierUsageTable } from "./CarrierUsageTable";
@@ -59,6 +60,7 @@ export function ReportsDashboard() {
     return (
       <>
         <ReportsHeader />
+        <AutoMonthlyReport />
         <div className="rounded-xl border border-[var(--cpm-border)] bg-[var(--cpm-panel)] p-4 text-[13px] text-[var(--cpm-text-faint)]">
           Turn on Strategy mode (on the Dashboard) to see recruiter reports.
         </div>
@@ -112,6 +114,8 @@ export function ReportsDashboard() {
   return (
     <>
       <ReportsHeader />
+
+      <AutoMonthlyReport />
 
       <ReportsStats
         targetSub={totals.targetSub}

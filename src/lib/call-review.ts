@@ -71,11 +71,17 @@ async function call<T>(step: string, body: Blob | object, contentType?: string):
     } catch {
       // keep the general message
     }
-    if (/not found|404/i.test(msg)) msg = "The review-call function isn't set up in Supabase yet. Open Setup on this page.";
+    // a function that isn't deployed fails the browser's CORS check, so it
+    // shows up as a send failure rather than a 404
+    if (/not found|404|failed to send/i.test(msg)) msg = "The review-call function isn't set up in Supabase yet. Open Setup on this page.";
     throw new Error(msg);
   }
   return data as T;
 }
+
+// recording names often carry the driver's phone number ("Call recording of
+// (480) 888-6833 at ..."), so it's hidden before the name is saved
+export const safeFileName = (name: string) => name.replace(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g, "[phone]");
 
 export const transcribeCall = (file: File) => call<Transcript>("transcribe", file, file.type || "audio/mpeg");
 export const scoreCall = (recruiter: string, transcript: Transcript) => call<CallScores>("score", { recruiter, transcript });

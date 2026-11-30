@@ -11,6 +11,7 @@ import {
   type Transcript,
   overallScore,
   scoreCall,
+  safeFileName,
   scoreColor,
   transcribeCall,
 } from "@/lib/call-review";
@@ -27,7 +28,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: 
 // Upload a recruiter's call, get it scored on the 9 call skills, and keep the
 // scores per recruiter to follow their progress.
 export function CallReviewApp() {
-  const { recruiters, getRecruiterStatus } = useCarrierMap();
+  const { recruiters, getRecruiterStatus, trainees } = useCarrierMap();
   const cloud = useCloud();
   const signedIn = cloud.status === "ready" || cloud.status === "error";
   const [reviews, setReviews] = useLocalStorageState<CallReview[]>(CALL_REVIEWS_KEY, []);
@@ -40,7 +41,17 @@ export function CallReviewApp() {
   const [setup, setSetup] = useState(false);
   const [filter, setFilter] = useState("");
 
-  const active = recruiters.filter((r) => getRecruiterStatus(r) !== "inactive");
+  // everyone whose calls can be reviewed, A-Z: the team, people still in
+  // training, and those who left (for calls recorded before they went)
+  const az = (list: string[]) => [...new Set(list)].sort((a, b) => a.localeCompare(b));
+  const active = az(recruiters.filter((r) => getRecruiterStatus(r) !== "inactive"));
+  const inTraining = az(Object.keys(trainees).filter((n) => trainees[n].stage === "training" && !recruiters.includes(n)));
+  const left = az(recruiters.filter((r) => getRecruiterStatus(r) === "inactive"));
+  const groups: [string, string[]][] = [
+    ["Team", active],
+    ["In training", inTraining],
+    ["Left", left],
+  ];
 
   const run = async () => {
     if (!file || !recruiter) return;
@@ -58,7 +69,7 @@ export function CallReviewApp() {
         id: crypto.randomUUID(),
         recruiter,
         at: new Date().toISOString(),
-        file: file.name,
+        file: safeFileName(file.name),
         duration: t.duration,
         voice: t.speakers[String(s.recruiterSpeaker)],
         by: cloud.email || undefined,
@@ -98,11 +109,17 @@ export function CallReviewApp() {
         <div className="flex items-center gap-2 flex-wrap">
           <select className={`${input} w-[200px]`} value={recruiter} onChange={(e) => setRecruiter(e.target.value)} disabled={!!step}>
             <option value="">Recruiter…</option>
-            {active.map((r) => (
-              <option key={r} value={r}>
-                {r}
-              </option>
-            ))}
+            {groups.map(([label, names]) =>
+              names.length ? (
+                <optgroup key={label} label={`${label} (${names.length})`}>
+                  {names.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </optgroup>
+              ) : null
+            )}
           </select>
           <label className={`ghostBtn cursor-pointer ${step ? "opacity-50 pointer-events-none" : ""}`}>
             <Upload size={14} /> {file ? file.name : "Choose recording"}

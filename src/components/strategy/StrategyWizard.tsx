@@ -157,11 +157,11 @@ function RecruiterStep({ onPick }: { onPick: (r: string) => void }) {
   const [err, setErr] = useState("");
 
   // Active recruiters only — former recruiters stay in Team Overview / Reports
-  // history but can't be planned for. People in quality control come after
-  // them, so their plan is ready when they're approved.
-  const inQc = (r: string) => trainees[r]?.stage === "qc" && !recruiters.includes(r);
-  const list = [...recruiters.filter((r) => getRecruiterStatus(r) !== "inactive"), ...Object.keys(trainees).filter(inQc).sort()].filter((r) =>
-    r.toLowerCase().includes(query.trim().toLowerCase())
+  // history but can't be planned for. People in quality control are on the
+  // list already, tagged.
+  const inQc = (r: string) => trainees[r]?.stage === "qc";
+  const list = recruiters.filter(
+    (r) => getRecruiterStatus(r) !== "inactive" && r.toLowerCase().includes(query.trim().toLowerCase())
   );
 
   const add = () => {

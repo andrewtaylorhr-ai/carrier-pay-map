@@ -183,7 +183,14 @@ export function CarrierMapProvider({ children }: { children: ReactNode }) {
   });
 
   const [assignments, setAssignments] = useAssignments();
-  const [recruiters, setRecruiters] = useRecruiters();
+  const [storedRecruiters, setRecruiters] = useRecruiters();
+  // People in quality control are on the team already, so they count as
+  // recruiters everywhere (after the saved list) until they're approved,
+  // which saves them, or go back to training or are dropped.
+  const recruiters = useMemo(
+    () => [...storedRecruiters, ...Object.keys(trainees).filter((n) => trainees[n].stage === "qc" && !storedRecruiters.includes(n))],
+    [storedRecruiters, trainees]
+  );
   const [recruiterAssignments, setRecruiterAssignments] = useRecruiterAssignments();
   const [recruiterAccounts, setRecruiterAccountsMap] = useRecruiterAccounts();
   const [recruiterPlans, setRecruiterPlans] = useRecruiterPlans();
@@ -250,12 +257,7 @@ export function CarrierMapProvider({ children }: { children: ReactNode }) {
     [setRecruiterAccountsMap]
   );
 
-  // People in quality control can be planned for before they're approved;
-  // they take the colors after the recruiters', so those don't change.
-  const recruiterColor = useMemo(
-    () => buildRecruiterColorScale([...recruiters, ...Object.keys(trainees).filter((n) => trainees[n].stage === "qc" && !recruiters.includes(n))]),
-    [recruiters, trainees]
-  );
+  const recruiterColor = useMemo(() => buildRecruiterColorScale(recruiters), [recruiters]);
 
   const addRecruiter = useCallback(
     (name: string): string | null => {
@@ -271,6 +273,8 @@ export function CarrierMapProvider({ children }: { children: ReactNode }) {
   const removeRecruiter = useCallback(
     (name: string) => {
       setRecruiters((prev) => prev.filter((r) => r !== name));
+      // someone in quality control leaves the list by being dropped
+      setTrainees((prev) => (prev[name]?.stage === "qc" ? { ...prev, [name]: { ...prev[name], stage: "dropped", droppedAt: todayISO() } } : prev));
       setRecruiterAssignments((prev) => {
         const next: PersistedRecruiterAssignments = {};
         for (const [state, arr] of Object.entries(prev)) {
@@ -314,6 +318,7 @@ export function CarrierMapProvider({ children }: { children: ReactNode }) {
     },
     [
       setRecruiters,
+      setTrainees,
       setRecruiterAssignments,
       setRecruiterAccountsMap,
       setRecruiterPlans,
@@ -504,19 +509,22 @@ export function CarrierMapProvider({ children }: { children: ReactNode }) {
     (name: string): string | null => {
       const t = trainees[name];
       if (!t) return "Not on the list.";
-      if (!recruiters.includes(name)) {
-        const problem = addRecruiter(name);
-        if (problem) return problem;
+      // in quality control they're on the list already: this saves them there
+      if (!storedRecruiters.includes(name)) {
+        if (t.stage !== "qc") {
+          const problem = addRecruiter(name);
+          if (problem) return problem;
+        } else setRecruiters((prev) => (prev.includes(name) ? prev : [...prev, name]));
       }
       if (t.team) setRecruiterTeam(name, t.team);
       updateTrainee(name, { stage: "approved", approvedAt: todayISO() });
       return null;
     },
-    [trainees, recruiters, addRecruiter, setRecruiterTeam, updateTrainee]
+    [trainees, storedRecruiters, addRecruiter, setRecruiters, setRecruiterTeam, updateTrainee]
   );
 
   const isNewRecruiter = useCallback(
-    (name: string) => trainees[name]?.stage === "approved" && !trainees[name]?.firstHireAt,
+    (name: string) => trainees[name]?.stage === "qc" || (trainees[name]?.stage === "approved" && !trainees[name]?.firstHireAt),
     [trainees]
   );
 

@@ -84,6 +84,7 @@ export function TrackerApp() {
   // Former recruiters always sit below everyone active, shown in red.
   const isFormer = (r: string) => (getRecruiterStatus(r) === "inactive" ? 1 : 0);
   const isNew = (r: string) => !isFormer(r) && isNewRecruiter(r);
+  const inQc = (r: string) => trainees[r]?.stage === "qc";
   // A new recruiter stops being "new" the first time a hire is entered for them.
   useEffect(() => {
     for (const [n, t] of Object.entries(trainees)) {
@@ -100,17 +101,14 @@ export function TrackerApp() {
     .map((r, i) => ({ r, i }))
     .sort((a, b) => isFormer(a.r) - isFormer(b.r) || pos(a.r) - pos(b.r) || a.i - b.i)
     .map((x) => x.r);
-  // People in training or quality control (not on the recruiter list yet)
-  // get attendance rows too, below the recruiters, in the order they were
-  // dragged (by name until then).
+  // People still in training (not on the recruiter list yet) get attendance
+  // rows too, below the recruiters, in the order they were dragged (by name
+  // until then). In quality control they're on the recruiter list.
   const traineeRows = Object.entries(trainees)
     .filter(([n, t]) => (t.stage === "training" || t.stage === "qc") && !recruiters.includes(n))
     .map(([n]) => n)
     .sort((a, b) => pos(a) - pos(b) || a.localeCompare(b));
   const attNames = [...ordered, ...traineeRows];
-  // Once training is done (in quality control) they're already submitting
-  // drivers, so they get a numbers row too.
-  const subNames = [...ordered, ...traineeRows.filter((n) => trainees[n].stage === "qc")];
   const formerWithData = recruiters.filter((r) => getRecruiterStatus(r) === "inactive" && rows[r]).length;
   const [dragging, setDragging] = useState<string[] | null>(null);
   const [dropAt, setDropAt] = useState<{ name: string; after: boolean } | null>(null);
@@ -230,7 +228,7 @@ export function TrackerApp() {
   );
 
   // column totals
-  const colSum = (fn: (r: TrackerRow | undefined) => number) => subNames.reduce((n, name) => n + fn(rows[name]), 0);
+  const colSum = (fn: (r: TrackerRow | undefined) => number) => ordered.reduce((n, name) => n + fn(rows[name]), 0);
   const grandSubs = colSum(totalSubs);
   const grandHires = colSum(totalHires);
 
@@ -389,7 +387,7 @@ export function TrackerApp() {
           <button type="button" className={`ghostBtn${headOpen ? " active" : ""}`} onClick={() => setHeadOpen((o) => !o)}>
             <Palette size={14} /> Header colors
           </button>
-          <button type="button" className="primaryBtn" onClick={() => exportTrackerToExcel(ym, subNames, rows, attNames)}>
+          <button type="button" className="primaryBtn" onClick={() => exportTrackerToExcel(ym, ordered, rows, attNames)}>
             <Download size={14} /> Download Excel
           </button>
         </div>
@@ -494,18 +492,16 @@ export function TrackerApp() {
                 </tr>
               </thead>
               <tbody>
-                {subNames.map((name, ri) => {
+                {ordered.map((name, ri) => {
                     const r = rows[name];
                       let c = 0;
-                      const trainee = ri >= ordered.length;
                       return (
                         <tr key={name} {...rowDnD(name)}>
-                          {numCell(name, trainee ? ri - ordered.length + 1 : blockNo[ri])}
+                          {numCell(name, blockNo[ri])}
                           <td className="stick name">
                             {name}
                             {isFormer(name) ? <span className="formerTag">Former</span> : null}
-                            {isNew(name) ? <span className="newTag">New</span> : null}
-                            {trainee ? <span className="newTag">In QC</span> : null}
+                            {isNew(name) ? <span className="newTag">{inQc(name) ? "In QC" : "New"}</span> : null}
                           </td>
                           <td className="stick c1">{num(`${name} DQP`, r?.dqp, (v) => updateRow(name, (x) => ({ ...x, dqp: v ?? undefined })), ri, c++)}</td>
                           <td className="stick c2">{num(`${name} at DQP`, r?.atDqp, (v) => updateRow(name, (x) => ({ ...x, atDqp: v ?? undefined })), ri, c++)}</td>
@@ -622,8 +618,8 @@ export function TrackerApp() {
                           <td className="stick name">
                             {name}
                             {isFormer(name) ? <span className="formerTag">Former</span> : null}
-                            {isNew(name) ? <span className="newTag">New</span> : null}
-                            {trainee ? <span className="newTag">{trainees[name].stage === "qc" ? "In QC" : "Training"}</span> : null}
+                            {isNew(name) ? <span className="newTag">{inQc(name) ? "In QC" : "New"}</span> : null}
+                            {trainee ? <span className="newTag">Training</span> : null}
                           </td>
                           {days.map((d) => {
                             const a = r?.att?.[d];

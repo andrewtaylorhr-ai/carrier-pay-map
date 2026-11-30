@@ -736,7 +736,7 @@ function NamesPanel({
                   onChange={(e) => onChange(r.name, e.target.value === "" ? null : e.target.value === "__none" ? "" : e.target.value)}
                 >
                   <option value="">{r.roster && !picked ? r.roster : "— pick —"}</option>
-                  {roster.map((n) => (
+                  {[...roster].sort((a, b) => a.localeCompare(b)).map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>

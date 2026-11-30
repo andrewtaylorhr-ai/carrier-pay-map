@@ -49,6 +49,7 @@ export function RecruiterManage() {
     showFormer,
     setShowFormer,
     isNewRecruiter,
+    trainees,
   } = useCarrierMap();
   const [offboarding, setOffboarding] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -145,7 +146,7 @@ export function RecruiterManage() {
               {inactive && (
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-[#ff9a9d]">Former</span>
               )}
-              {isNew && <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-px rounded border border-[#0ea5e9] text-[#38bdf8] bg-[#0ea5e9]/15" title="New recruiter: shown in blue until their first hire">New</span>}
+              {isNew && <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-px rounded border border-[#0ea5e9] text-[#38bdf8] bg-[#0ea5e9]/15" title={trainees[r]?.stage === "qc" ? "In quality control: shown in blue until approved and their first hire" : "New recruiter: shown in blue until their first hire"}>{trainees[r]?.stage === "qc" ? "In QC" : "New"}</span>}
               <button
                 type="button"
                 title={`Remove ${r} for good`}

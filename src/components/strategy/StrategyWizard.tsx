@@ -9,6 +9,7 @@ import { useCarrierMap } from "@/lib/carrier-map-context";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 import { downloadRecruiterMap } from "@/lib/exportRecruiterMap";
 import { exportRecruiterReportToExcel, recruiterStates } from "@/lib/exportRecruiterReport";
+import { NEW_RECRUITER_COLOR } from "@/lib/trainees";
 import { CarrierAccountsStep } from "./CarrierAccountsStep";
 
 // The recruiter list's sections, in this order.
@@ -149,15 +150,18 @@ function RecruiterStep({ onPick }: { onPick: (r: string) => void }) {
     getRecruiterStatus,
     getRecruiterTeam,
     addRecruiter,
+    trainees,
   } = useCarrierMap();
   const [query, setQuery] = useState("");
   const [newName, setNewName] = useState("");
   const [err, setErr] = useState("");
 
   // Active recruiters only — former recruiters stay in Team Overview / Reports
-  // history but can't be planned for.
-  const list = recruiters.filter(
-    (r) => getRecruiterStatus(r) !== "inactive" && r.toLowerCase().includes(query.trim().toLowerCase())
+  // history but can't be planned for. People in quality control come after
+  // them, so their plan is ready when they're approved.
+  const inQc = (r: string) => trainees[r]?.stage === "qc" && !recruiters.includes(r);
+  const list = [...recruiters.filter((r) => getRecruiterStatus(r) !== "inactive"), ...Object.keys(trainees).filter(inQc).sort()].filter((r) =>
+    r.toLowerCase().includes(query.trim().toLowerCase())
   );
 
   const add = () => {
@@ -202,6 +206,7 @@ function RecruiterStep({ onPick }: { onPick: (r: string) => void }) {
                         <span className="block font-semibold truncate text-[var(--cpm-text)]">{r}</span>
                         <span className="block text-[11.5px] text-[var(--cpm-text-faint)]">
                           {team === "uzbek" ? "Uzbek team" : team === "philippines" ? "Philippines team" : "No team"}
+                          {inQc(r) && <span className="font-semibold" style={{ color: NEW_RECRUITER_COLOR }}> · In QC</span>}
                         </span>
                       </span>
                     </span>

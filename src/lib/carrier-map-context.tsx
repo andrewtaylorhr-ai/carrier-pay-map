@@ -250,7 +250,12 @@ export function CarrierMapProvider({ children }: { children: ReactNode }) {
     [setRecruiterAccountsMap]
   );
 
-  const recruiterColor = useMemo(() => buildRecruiterColorScale(recruiters), [recruiters]);
+  // People in quality control can be planned for before they're approved;
+  // they take the colors after the recruiters', so those don't change.
+  const recruiterColor = useMemo(
+    () => buildRecruiterColorScale([...recruiters, ...Object.keys(trainees).filter((n) => trainees[n].stage === "qc" && !recruiters.includes(n))]),
+    [recruiters, trainees]
+  );
 
   const addRecruiter = useCallback(
     (name: string): string | null => {
@@ -319,8 +324,9 @@ export function CarrierMapProvider({ children }: { children: ReactNode }) {
   );
 
   const getRecruiterTeam = useCallback(
-    (name: string): RecruiterTeam | null => recruiterTeams[name] ?? null,
-    [recruiterTeams]
+    // a trainee's team until they're approved
+    (name: string): RecruiterTeam | null => recruiterTeams[name] ?? trainees[name]?.team ?? null,
+    [recruiterTeams, trainees]
   );
 
   const setRecruiterTeam = useCallback(

@@ -1,12 +1,13 @@
 // The Supabase Edge Function the manager pastes into the dashboard (Edge
-// Functions -> Deploy a new function -> Via editor, named "review-call"). It
-// runs in two steps so each stays well inside the function time limit:
-//   POST /review-call/transcribe  the recording -> Deepgram: who said what,
-//                                 when, plus speed / fillers / cut-ins per speaker
-//   POST /review-call/score       that transcript -> Claude: the skill scores
+// Functions -> Deploy a new function -> Via editor, named "review-call"):
+//   POST /review-call/token  a Deepgram key that works for 2 minutes, so the
+//                            browser sends the recording straight to Deepgram
+//                            (Supabase stalls on uploads of more than a few
+//                            hundred KB)
+//   POST /review-call/score  the transcript -> Claude: the skill scores
 // The keys live in the project's Edge Function secrets (DEEPGRAM_API_KEY,
 // ANTHROPIC_API_KEY), never in the app. Only signed-in managers can call it,
-// and nothing is stored: the recording and transcript go back to the browser.
+// and nothing is stored.
 import { CALL_STEPS } from "@/lib/training-content";
 import { CALL_SKILLS } from "@/lib/call-review";
 
@@ -30,6 +31,8 @@ const json = (body, status = 200) =>
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
+    // read the request first: answering before it's read stalls the connection
+    const raw = await req.text();
     // only signed-in managers (checked here, so "Verify JWT with legacy
     // secret" can stay off in the function's settings)
     const who = await fetch(Deno.env.get("SUPABASE_URL") + "/auth/v1/user", {
@@ -37,68 +40,25 @@ Deno.serve(async (req) => {
     });
     if (!who.ok) return json({ error: "Sign in as a manager to review calls." }, 401);
     const path = new URL(req.url).pathname;
-    if (path.endsWith("/transcribe")) return json(await transcribe(req));
-    if (path.endsWith("/score")) return json(await score(await req.json()));
+    if (path.endsWith("/token")) return json(await token());
+    if (path.endsWith("/score")) return json(await score(JSON.parse(raw)));
     return json({ error: "Unknown step" }, 404);
   } catch (e) {
     return json({ error: String((e && e.message) || e) }, 500);
   }
 });
 
-// phone numbers, emails and SSNs never leave this function
-const mask = (s) =>
-  s
-    .replace(/[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+/g, "[email]")
-    .replace(/\\b\\d{3}[- ]?\\d{2}[- ]?\\d{4}\\b/g, "[removed]")
-    .replace(/(\\+?1[\\s.-]?)?\\(?\\b\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4}\\b/g, "[phone]");
-
-const FILLERS = new Set(["uh", "um", "uhm", "er", "ah", "hmm", "mm"]);
-
-async function transcribe(req) {
+async function token() {
   const key = Deno.env.get("DEEPGRAM_API_KEY");
   if (!key) throw new Error("DEEPGRAM_API_KEY isn't set in the Edge Function secrets.");
-  const audio = await req.arrayBuffer();
-  if (!audio.byteLength) throw new Error("The recording didn't arrive. Try again.");
-  const res = await fetch(
-    "https://api.deepgram.com/v1/listen?model=nova-3&language=en&smart_format=true&diarize=true&filler_words=true&utterances=true",
-    {
-      method: "POST",
-      headers: { Authorization: "Token " + key, "Content-Type": req.headers.get("content-type") || "audio/mpeg" },
-      body: audio,
-    }
-  );
+  const res = await fetch("https://api.deepgram.com/v1/auth/grant", {
+    method: "POST",
+    headers: { Authorization: "Token " + key, "Content-Type": "application/json" },
+    body: JSON.stringify({ ttl_seconds: 120 }),
+  });
   if (!res.ok) throw new Error("Deepgram: " + (await res.text()).slice(0, 300));
   const data = await res.json();
-  const duration = (data.metadata && data.metadata.duration) || 0;
-  const words = (data.results && data.results.channels[0].alternatives[0].words) || [];
-  const utterances = (data.results && data.results.utterances) || [];
-  if (!utterances.length) throw new Error("No speech was found in this recording.");
-
-  // per speaker: talk time, words, fillers, quick starts after the other person
-  const speakers = {};
-  const sp = (id) => (speakers[id] = speakers[id] || { talkSec: 0, words: 0, fillers: 0, cutIns: 0, longestSec: 0, turns: 0 });
-  words.forEach((w) => {
-    const s = sp(w.speaker || 0);
-    s.words++;
-    if (FILLERS.has(String(w.word).toLowerCase())) s.fillers++;
-  });
-  utterances.forEach((u, i) => {
-    const s = sp(u.speaker || 0);
-    const len = u.end - u.start;
-    s.talkSec += len;
-    s.turns++;
-    if (len > s.longestSec) s.longestSec = len;
-    const prev = utterances[i - 1];
-    // started talking while the other person was still talking
-    if (prev && prev.speaker !== u.speaker && u.start < prev.end - 0.1) s.cutIns++;
-  });
-  Object.values(speakers).forEach((s) => {
-    s.wpm = s.talkSec ? Math.round(s.words / (s.talkSec / 60)) : 0;
-    s.talkSec = Math.round(s.talkSec);
-    s.longestSec = Math.round(s.longestSec);
-  });
-  const lines = utterances.map((u) => ({ speaker: u.speaker || 0, at: Math.round(u.start), text: mask(u.transcript) }));
-  return { duration: Math.round(duration), speakers, lines };
+  return { token: data.access_token };
 }
 
 const CALL_STEPS = ${JSON.stringify(steps)};

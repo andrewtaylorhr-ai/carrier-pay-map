@@ -93,5 +93,76 @@ async function call<T>(step: string, body: Blob | object, contentType?: string):
 // (480) 888-6833 at ..."), so it's hidden before the name is saved
 export const safeFileName = (name: string) => name.replace(/(\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}/g, "[phone]");
 
-export const transcribeCall = (file: File) => call<Transcript>("transcribe", file, file.type || "audio/mpeg");
+// phone numbers, emails and SSNs are taken out before the transcript is
+// shown or sent on for scoring
+const mask = (s: string) =>
+  s
+    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[email]")
+    .replace(/\b\d{3}[- ]?\d{2}[- ]?\d{4}\b/g, "[removed]")
+    .replace(/(\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, "[phone]");
+
+const FILLERS = new Set(["uh", "um", "uhm", "er", "ah", "hmm", "mm"]);
+
+type DeepgramResult = {
+  metadata?: { duration?: number };
+  results?: {
+    channels?: { alternatives?: { words?: { word: string; speaker?: number }[] }[] }[];
+    utterances?: { speaker?: number; start: number; end: number; transcript: string }[];
+  };
+};
+
+// Deepgram's answer -> who said what and when, plus speed / fillers /
+// cut-ins per speaker
+export function toTranscript(data: DeepgramResult): Transcript {
+  const words = data.results?.channels?.[0]?.alternatives?.[0]?.words ?? [];
+  const utterances = data.results?.utterances ?? [];
+  if (!utterances.length) throw new Error("No speech was found in this recording.");
+  const speakers: Record<string, SpeakerVoice> = {};
+  const sp = (id: number) => (speakers[id] ??= { talkSec: 0, words: 0, wpm: 0, fillers: 0, cutIns: 0, longestSec: 0, turns: 0 });
+  for (const w of words) {
+    const s = sp(w.speaker ?? 0);
+    s.words++;
+    if (FILLERS.has(String(w.word).toLowerCase())) s.fillers++;
+  }
+  utterances.forEach((u, i) => {
+    const s = sp(u.speaker ?? 0);
+    const len = u.end - u.start;
+    s.talkSec += len;
+    s.turns++;
+    if (len > s.longestSec) s.longestSec = len;
+    const prev = utterances[i - 1];
+    // started talking while the other person was still talking
+    if (prev && (prev.speaker ?? 0) !== (u.speaker ?? 0) && u.start < prev.end - 0.1) s.cutIns++;
+  });
+  for (const s of Object.values(speakers)) {
+    s.wpm = s.talkSec ? Math.round(s.words / (s.talkSec / 60)) : 0;
+    s.talkSec = Math.round(s.talkSec);
+    s.longestSec = Math.round(s.longestSec);
+  }
+  const lines = utterances.map((u) => ({ speaker: u.speaker ?? 0, at: Math.round(u.start), text: mask(u.transcript) }));
+  return { duration: Math.round(data.metadata?.duration ?? 0), speakers, lines };
+}
+
+const DEEPGRAM_URL =
+  "https://api.deepgram.com/v1/listen?model=nova-3&language=en&smart_format=true&diarize=true&filler_words=true&utterances=true";
+
+// The recording goes straight from the browser to Deepgram with a key that
+// only works for 2 minutes; the real key stays in Supabase.
+export async function transcribeCall(file: File): Promise<Transcript> {
+  const { token } = await call<{ token: string }>("token", {});
+  let res: Response;
+  try {
+    res = await fetch(DEEPGRAM_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": file.type || "audio/mpeg" },
+      body: file,
+      signal: AbortSignal.timeout(5 * 60_000),
+    });
+  } catch (e) {
+    if (e instanceof Error && (e.name === "TimeoutError" || e.name === "AbortError")) throw new Error("Deepgram took too long. Try a shorter recording.");
+    throw new Error("Couldn't send the recording to Deepgram. Check your internet and try again.");
+  }
+  if (!res.ok) throw new Error(`Deepgram: ${(await res.text()).slice(0, 300)}`);
+  return toTranscript(await res.json());
+}
 export const scoreCall = (recruiter: string, transcript: Transcript) => call<CallScores>("score", { recruiter, transcript });

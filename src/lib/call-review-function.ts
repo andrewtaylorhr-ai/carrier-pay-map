@@ -17,7 +17,7 @@ const skills = CALL_SKILLS.map((s) => `- ${s.key} (${s.label}): ${s.what}`).join
 
 export const CALL_REVIEW_FUNCTION = `// Call review: a recruiter's call recording -> transcript (Deepgram) -> scores (Claude).
 // Secrets needed (Edge Functions -> Secrets): DEEPGRAM_API_KEY, ANTHROPIC_API_KEY.
-import Anthropic from "npm:@anthropic-ai/sdk";
+// No imports, so the dashboard editor can deploy it as it is.
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -155,27 +155,37 @@ const SCHEMA = {
 const mmss = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 
 async function score(body) {
-  if (!Deno.env.get("ANTHROPIC_API_KEY")) throw new Error("ANTHROPIC_API_KEY isn't set in the Edge Function secrets.");
+  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!key) throw new Error("ANTHROPIC_API_KEY isn't set in the Edge Function secrets.");
   const t = body.transcript;
   const voice = Object.entries(t.speakers)
     .map(([id, s]) => "Speaker " + id + ": talked " + mmss(s.talkSec) + ", " + s.wpm + " words per minute, " + s.fillers + " filler sounds, " + s.cutIns + " cut-ins, longest turn " + s.longestSec + "s")
     .join("\\n");
   const text = t.lines.map((l) => "[" + mmss(l.at) + "] Speaker " + l.speaker + ": " + l.text).join("\\n");
-  const client = new Anthropic();
-  const msg = await client.beta.messages.create({
-    model: "claude-opus-5-5",
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
-    system: SYSTEM,
-    messages: [
-      {
-        role: "user",
-        content: "Recruiter: " + (body.recruiter || "unknown") + "\\nCall length: " + mmss(t.duration) + "\\n\\nVoice measurements:\\n" + voice + "\\n\\nTranscript:\\n" + text,
-      },
-    ],
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "x-api-key": key,
+      "anthropic-version": "2023-06-01",
+      "anthropic-beta": "server-side-fallback-2026-07-01",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "claude-opus-5-5",
+      max_tokens: 16000,
+      fallbacks: "default",
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+      system: SYSTEM,
+      messages: [
+        {
+          role: "user",
+          content: "Recruiter: " + (body.recruiter || "unknown") + "\\nCall length: " + mmss(t.duration) + "\\n\\nVoice measurements:\\n" + voice + "\\n\\nTranscript:\\n" + text,
+        },
+      ],
+    }),
   });
+  const msg = await res.json();
+  if (!res.ok) throw new Error("Claude: " + ((msg.error && msg.error.message) || res.status));
   if (msg.stop_reason === "refusal") throw new Error("Claude couldn't review this call.");
   if (msg.stop_reason === "max_tokens") throw new Error("The review was cut off. Try a shorter recording.");
   const out = msg.content.find((b) => b.type === "text");

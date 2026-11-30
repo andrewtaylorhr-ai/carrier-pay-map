@@ -448,7 +448,7 @@ function SetupPanel({ onClose }: { onClose: () => void }) {
             <a className={link} href="https://supabase.com/dashboard/project/cwagyfzverxrmjridwsu/functions" target="_blank" rel="noreferrer">
               Edge Functions
             </a>{" "}
-            → Deploy a new function → Via Editor. Name it <code>review-call</code>, delete the sample code and paste this.{" "}
+            → Deploy a new function → Via Editor. Set the Function name (at the bottom) to <code>review-call</code> but keep the file named <code>index.ts</code>, delete the sample code and paste this.{" "}
             <button type="button" className="ghostBtn !inline-flex !h-6 !px-2 align-middle" onClick={copy}>
               {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy the code"}
             </button>{" "}

@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Building2, ClipboardList, FileBarChart, GraduationCap, GripVertical, LayoutDashboard, Map, Route, Truck, UserCheck, Workflow } from "lucide-react";
+import { Building2, ClipboardList, FileBarChart, GraduationCap, Receipt, GripVertical, LayoutDashboard, Map, Route, Truck, UserCheck, Workflow } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
-import { useLocalStorageState } from "@/lib/hooks/useLocalStorage";
+import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
+import { STATEMENTS_OWNER } from "@/lib/statements";
 import { RecruiterManage } from "@/components/carrier-map/RecruiterManage";
 import { ReportsMonthNav } from "@/components/reports/ReportsMonthNav";
 import { AccountBox } from "@/components/AccountBox";
@@ -13,6 +14,7 @@ import { AccountBox } from "@/components/AccountBox";
 type NavItem = {
   label: string;
   icon: LucideIcon;
+  ownerOnly?: boolean; // shown only to STATEMENTS_OWNER
 } & ({ href: string; disabled?: false } | { href?: undefined; disabled: true });
 
 // Live pages only. Strategy Builder (the guided recruiter-plan wizard) is
@@ -24,6 +26,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Daily Tracker", icon: ClipboardList, href: "/tracker" },
   { label: "Driver Pipeline", icon: Workflow, href: "/pipeline" },
   { label: "Reports", icon: FileBarChart, href: "/reports" },
+  { label: "Statements", icon: Receipt, href: "/statements", ownerOnly: true },
   { label: "Training", icon: GraduationCap, href: "/training" },
   { label: "Controller", icon: UserCheck, href: "/controller" },
   { label: "Agencies", icon: Building2, href: "/agencies" },
@@ -39,11 +42,13 @@ export function Sidebar() {
   const [order, setOrder] = useLocalStorageState<string[]>("cpm_navOrder", []);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
+  const isOwner = useCloud().email.toLowerCase() === STATEMENTS_OWNER;
+  const navItems = NAV_ITEMS.filter((n) => !n.ownerOnly || isOwner);
   const items = [
-    ...order.map((l) => NAV_ITEMS.find((n) => n.label === l)).filter((n): n is NavItem => !!n),
-    ...NAV_ITEMS.filter((n) => !order.includes(n.label)),
+    ...order.map((l) => navItems.find((n) => n.label === l)).filter((n): n is NavItem => !!n),
+    ...navItems.filter((n) => !order.includes(n.label)),
   ];
-  const customOrder = items.some((n, i) => n.label !== NAV_ITEMS[i].label);
+  const customOrder = items.some((n, i) => n.label !== navItems[i].label);
   const endDrag = () => {
     setDragging(null);
     setDropAt(null);

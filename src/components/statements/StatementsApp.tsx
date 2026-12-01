@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
-import { AlertTriangle, ChevronLeft, ChevronRight, Lock, Printer } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, ChevronLeft, ChevronRight, FileText, Lock } from "lucide-react";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
 import { BASE_PATH } from "@/lib/basePath";
+import { downloadStatementsDocx } from "@/lib/statements-docx";
 import { EMPTY_TRACKER, monthLabel, shiftMonth, toMondayWeeks, type TrackerData } from "@/lib/tracker";
 import {
   AFTER_TIERS,
@@ -103,7 +103,7 @@ function Statements() {
   const [ym, setYm] = useState(lastMonth);
   const [team, setTeam] = useState<RecruiterTeam>("uzbek");
   const [open, setOpen] = useState<string | null>(null);
-  const [printing, setPrinting] = useState<string[] | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const month: MonthSetting = settings.months[ym] ?? emptyMonth();
   const rows = data.months[ym] || {};
@@ -136,16 +136,21 @@ function Statements() {
 
   const number = (name: string) => `RS-${ym.replace("-", "")}-${String(names.indexOf(name) + 1).padStart(2, "0")}`;
 
-  useEffect(() => {
-    if (!printing) return;
-    const done = () => setPrinting(null);
-    window.addEventListener("afterprint", done, { once: true });
-    const t = setTimeout(() => window.print(), 300); // let the logo load
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("afterprint", done);
-    };
-  }, [printing]);
+  const word = async (list: string[]) => {
+    const docs = list.flatMap((r) => {
+      const s = byName.get(r);
+      return s ? [{ s, no: number(r) }] : [];
+    });
+    if (!docs.length) return;
+    const teamLabel = team === "uzbek" ? "UZ" : "PH";
+    const file = docs.length === 1 ? `Statement ${docs[0].s.recruiter} ${monthLabel(ym)}.docx` : `Statements ${teamLabel} ${monthLabel(ym)}.docx`;
+    setSaving(true);
+    try {
+      await downloadStatementsDocx(file, docs, ym, stmtDate, rate);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const openS = open ? byName.get(open) : undefined;
 
@@ -197,8 +202,8 @@ function Statements() {
             onChange={(e) => setMonth((m) => ({ ...m, date: e.target.value || undefined }))}
           />
         </label>
-        <button type="button" className="primaryBtn ml-auto" onClick={() => setPrinting(names)} disabled={!names.length}>
-          <Printer size={14} /> Print all / PDF
+        <button type="button" className="primaryBtn ml-auto" onClick={() => word(names)} disabled={!names.length || saving}>
+          <FileText size={14} /> {saving ? "Making the file…" : "Download all (Word)"}
         </button>
       </section>
 
@@ -270,8 +275,14 @@ function Statements() {
                       <button type="button" className="ghostBtn !py-0.5 !px-2 !text-[12px]" onClick={() => setOpen(open === s.recruiter ? null : s.recruiter)}>
                         {open === s.recruiter ? "Close" : "View"}
                       </button>
-                      <button type="button" className="ghostBtn !py-0.5 !px-2" onClick={() => setPrinting([s.recruiter])} aria-label={`Print ${s.recruiter}`}>
-                        <Printer size={13} />
+                      <button
+                        type="button"
+                        className="ghostBtn !py-0.5 !px-2 !text-[12px]"
+                        onClick={() => word([s.recruiter])}
+                        disabled={saving}
+                        title={`Download ${s.recruiter}'s statement as a Word file`}
+                      >
+                        <FileText size={13} /> Word
                       </button>
                     </div>
                   </td>
@@ -351,17 +362,6 @@ function Statements() {
         </section>
       )}
 
-      {/* printed straight from <body>, so nothing else on the page moves it */}
-      {printing &&
-        createPortal(
-          <div className="stmt-print">
-            {printing.map((r) => {
-              const s = byName.get(r);
-              return s ? <Paper key={r} s={s} no={number(r)} ym={ym} date={stmtDate} rate={rate} /> : null;
-            })}
-          </div>,
-          document.body
-        )}
     </div>
   );
 }
@@ -584,12 +584,4 @@ const PAPER_CSS = `
   border-top:1.5px solid var(--line); font-weight:bold; font-size:14px; }
 .stmt-page .foot { margin-top:40px; font-size:10px; color:var(--muted); border-top:1px solid var(--soft); padding-top:8px; }
 .stmt-page .empty { margin:20px 40px; color:var(--muted); font-style:italic; }
-.stmt-print { display:none; }
-@media print {
-  @page { size:letter; margin:0; }
-  body > *:not(.stmt-print) { display:none !important; }
-  body { background:#fff !important; }
-  .stmt-print { display:block; width:8.5in; }
-  .stmt-print .stmt-page { box-shadow:none; margin:0; height:11in; overflow:hidden; break-after:page; }
-}
 `;

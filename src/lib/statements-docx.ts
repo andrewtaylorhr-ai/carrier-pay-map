@@ -2,7 +2,7 @@
 // same numbers as their row in the payroll sheet.
 import { BASE_PATH } from "@/lib/basePath";
 import { downloadDocx, type DocBlock, type DocCell, type DocImage } from "@/lib/docx";
-import { MINUTES_PER_DAY, paidText, pay, type Statement } from "@/lib/statements";
+import { MINUTES_PER_DAY, amount, paidText, pay, type Statement } from "@/lib/statements";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 
 export interface StatementDoc {
@@ -11,7 +11,7 @@ export interface StatementDoc {
 }
 
 const GRAY = "555555";
-const RED = "B42318";
+const SHEET_GREEN = "38761D";
 
 const fmtDate = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number);
@@ -21,7 +21,6 @@ const monthEnd = (ym: string) => {
   const [y, m] = ym.split("-").map(Number);
   return `${ym}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`;
 };
-const neg = (v: number) => (v < 0 ? RED : undefined);
 
 function statementBlocks({ s, no }: StatementDoc, ym: string, date: string, team: RecruiterTeam, logo: boolean): DocBlock[] {
   const blocks: DocBlock[] = [];
@@ -39,7 +38,7 @@ function statementBlocks({ s, no }: StatementDoc, ym: string, date: string, team
   blocks.push({ kind: "spacer", size: 14 });
   blocks.push({
     kind: "table",
-    widths: [2.0, 1.4, 3.6],
+    widths: [2.6, 1.1, 3.3],
     rows: [
       [
         { text: `Statement ${no}`, bold: true, size: 12 },
@@ -50,37 +49,39 @@ function statementBlocks({ s, no }: StatementDoc, ym: string, date: string, team
   });
   blocks.push({ kind: "spacer", size: 10 });
 
+  // the recruiter's row from the payroll sheet, with the sheet's columns
   const uz = team === "uzbek";
-  const left: [string, string, string?][] = [
-    ["Base pay", pay(s, s.base)],
-    [`Unpaid days (${s.unpaid})`, pay(s, s.unpaidDed), neg(s.unpaidDed)],
-    [`Late (${s.late} min)`, pay(s, s.lateDed), neg(s.lateDed)],
-    ["Commission", pay(s, s.commission)],
-    ["Charges", pay(s, s.charges), neg(s.charges)],
-    [s.inLocal || !uz ? "Total" : "Total (USD)", pay(s, s.total)],
+  const r = s.row;
+  const num = (v: number) => amount(v);
+  const cols: [string, number, string][] = [
+    ["Names", 1.55, r.name],
+    ["Work days", 0.5, String(s.workDays)],
+    ...(uz ? [["e.r", 0.6, String(s.rate)] as [string, number, string]] : []),
+    ["Minutes late", 0.55, String(s.late)],
+    ["Unpaid days", 0.55, String(s.unpaid)],
+    ["Charges", 0.6, String(-s.charges)],
+    ["Base Pay", 0.8, num(s.base)],
+    ["Comission", 0.8, num(s.commission)],
+    ["Being Paid", 1.05, num(s.paid)],
   ];
-  const right: [string, string][] = [
-    ["Work days", String(s.workDays)],
-    ["Unpaid days", String(s.unpaid)],
-    ["Minutes late", String(s.late)],
-    ["Day rate", pay(s, s.dayRate)],
-    uz && !s.inLocal ? ["Exchange rate", `${s.rate.toLocaleString("en-US")} UZS`] : ["", ""],
-    ["Being Paid", paidText(s, team)],
-  ];
+  if (!uz) cols[0][1] += 0.6; // no e.r column: give the name the room
   blocks.push({
     kind: "table",
-    widths: [0.4, 1.9, 1.5, 0.4, 1.5, 1.3],
-    rows: left.map((l, i) => {
-      const tot = i === left.length - 1;
-      return [
-        {},
-        { text: l[0], bold: true, size: 10, top: tot },
-        { text: l[1], bold: tot, size: 10, align: "right", color: l[2], top: tot },
-        {},
-        { text: right[i][0], bold: true, size: 10, top: tot },
-        { text: right[i][1], bold: tot, size: 10, align: "right", top: tot },
-      ] as DocCell[];
-    }),
+    grid: true,
+    widths: cols.map((c) => c[1]),
+    rows: [
+      cols.map(([h], i): DocCell => ({ text: h, bold: true, size: 8, color: "FFFFFF", fill: SHEET_GREEN, align: i ? "center" : "left" })),
+      cols.map(([, , v], i): DocCell => ({ text: v, size: 8.5, bold: i === cols.length - 1, align: i ? "right" : "left" })),
+    ],
+  });
+  blocks.push({ kind: "spacer", size: 6 });
+  blocks.push({
+    kind: "para",
+    size: 9,
+    color: GRAY,
+    text:
+      `Day rate ${pay(s, s.dayRate)} · unpaid days ${pay(s, s.unpaidDed)} · late ${pay(s, s.lateDed)} · ` +
+      `total ${pay(s, s.total)}${uz && !s.inLocal ? ` × ${s.rate.toLocaleString("en-US")}` : ""} = ${paidText(s, team)}`,
   });
 
   blocks.push({ kind: "spacer", size: 24 });

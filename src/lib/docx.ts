@@ -7,7 +7,7 @@ export type DocBlock =
   | { kind: "para"; text: string; bold?: boolean; italic?: boolean; size?: number; color?: string; indent?: boolean; spaceAfter?: number }
   | { kind: "runs"; runs: { text: string; bold?: boolean; color?: string }[]; indent?: boolean }
   | { kind: "pageBreak" }
-  | { kind: "table"; widths: number[]; rows: DocCell[][] } // widths in inches
+  | { kind: "table"; widths: number[]; rows: DocCell[][]; grid?: boolean } // widths in inches; grid = lines around every cell
   | { kind: "spacer"; size?: number };
 
 export interface DocCell {
@@ -20,6 +20,7 @@ export interface DocCell {
   align?: "left" | "center" | "right";
   top?: boolean; // a line above the cell
   span?: number; // columns this cell covers
+  fill?: string; // background colour, e.g. "38761D"
   image?: { id: string; width: number; height: number }; // inches, from downloadDocx's images
 }
 
@@ -57,6 +58,11 @@ function imageXml(rid: string, n: number, w: number, h: number) {
   );
 }
 
+const GRID =
+  "<w:tblBorders>" +
+  ["top", "left", "bottom", "right", "insideH", "insideV"].map((s) => `<w:${s} w:val="single" w:sz="4" w:space="0" w:color="BFBFBF"/>`).join("") +
+  "</w:tblBorders>";
+
 function tableXml(b: Extract<DocBlock, { kind: "table" }>, imageRid: (id: string) => string, nextPic: () => number) {
   const grid = b.widths.map((w) => `<w:gridCol w:w="${Math.round(w * TWIP)}"/>`).join("");
   const rows = b.rows
@@ -70,7 +76,8 @@ function tableXml(b: Extract<DocBlock, { kind: "table" }>, imageRid: (id: string
           const inner = c.image ? imageXml(imageRid(c.image.id), nextPic(), c.image.width, c.image.height) : run(c.text ?? "", c);
           return (
             `<w:tc><w:tcPr><w:tcW w:w="${Math.round(w * TWIP)}" w:type="dxa"/>${span > 1 ? `<w:gridSpan w:val="${span}"/>` : ""}` +
-            `${c.top ? '<w:tcBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="222222"/></w:tcBorders>' : ""}</w:tcPr>` +
+            `${c.top ? '<w:tcBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="222222"/></w:tcBorders>' : ""}` +
+            `${c.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${c.fill}"/><w:vAlign w:val="center"/>` : ""}</w:tcPr>` +
             `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/>${c.align && c.align !== "left" ? `<w:jc w:val="${c.align}"/>` : ""}</w:pPr>${inner}</w:p></w:tc>`
           );
         })
@@ -79,7 +86,7 @@ function tableXml(b: Extract<DocBlock, { kind: "table" }>, imageRid: (id: string
     })
     .join("");
   return (
-    `<w:tbl><w:tblPr><w:tblW w:w="${Math.round(b.widths.reduce((a, x) => a + x, 0) * TWIP)}" w:type="dxa"/><w:tblLayout w:type="fixed"/>` +
+    `<w:tbl><w:tblPr><w:tblW w:w="${Math.round(b.widths.reduce((a, x) => a + x, 0) * TWIP)}" w:type="dxa"/>${b.grid ? GRID : ""}<w:tblLayout w:type="fixed"/>` +
     `<w:tblCellMar><w:left w:w="60" w:type="dxa"/><w:right w:w="60" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rows}</w:tbl>` +
     // Word needs a paragraph between two tables; this one is 3pt high
     '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="60" w:lineRule="exact"/></w:pPr></w:p>'

@@ -417,3 +417,5 @@ table.tracker thead th .offTag { display:block; max-width:64px; margin:1px auto 
 .kindPick button + button { border-left:1px solid var(--cpm-border-strong); }
 .kindPick button.on { background:var(--cpm-accent); color:var(--cpm-accent-ink); }
 .hireNoteLine.missing .kindPick:not(:has(.on)) { border-color:#a16207; }
+table.tracker td.clickNote { cursor:pointer; }
+table.tracker td.clickNote:hover { outline:1px solid var(--cpm-accent); outline-offset:-1px; }

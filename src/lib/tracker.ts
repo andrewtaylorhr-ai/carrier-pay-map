@@ -18,10 +18,19 @@ export interface HireNote {
   day: number; // day of month
 }
 
+// A driver submitted, written down by hand (submissions from the Driver
+// Pipeline emails already carry the driver and carrier).
+export interface SubNote {
+  driver: string;
+  company: string;
+  day: number; // day of month
+}
+
 export interface TrackerRow {
   sub?: Record<string, number>; // day of month -> submissions
   hire?: Record<string, number>; // week index -> hires
   hireNotes?: Record<string, HireNote[]>; // week index -> the drivers hired (their count is the week's hires)
+  subNotes?: Record<string, SubNote[]>; // week index -> drivers submitted, typed by hand
   dqp?: number;
   atDqp?: number;
   att?: Record<string, Attendance>; // day of month -> attendance
@@ -172,11 +181,14 @@ export const totalHires = (r?: TrackerRow) => sum(r?.hire);
 export const appToHire = (subs: number, hires: number) => (subs ? `${((hires / subs) * 100).toFixed(1)}%` : "—");
 
 // A month's typed rows with the submissions counted from the Driver Pipeline
-// emails filled in; a number typed by hand stays when it's higher.
+// emails and the typed submission notes filled in: a day counts the emails
+// plus the notes written for it, and a number typed by hand stays when it's higher.
 export function withEmailSubs(typed: Record<string, TrackerRow>, emailSubs: Record<string, Record<number, number>>): Record<string, TrackerRow> {
-  if (!Object.keys(emailSubs).length) return typed;
   const out = { ...typed };
-  for (const [name, byDay] of Object.entries(emailSubs)) {
+  for (const name of new Set([...Object.keys(typed), ...Object.keys(emailSubs)])) {
+    const byDay: Record<string, number> = { ...(emailSubs[name] || {}) };
+    for (const n of Object.values(typed[name]?.subNotes || {}).flat()) byDay[n.day] = (byDay[n.day] ?? 0) + 1;
+    if (!Object.keys(byDay).length) continue;
     const r = out[name] || {};
     const sub = { ...(r.sub || {}) };
     for (const [d, n] of Object.entries(byDay)) sub[d] = Math.max(sub[d] ?? 0, n);

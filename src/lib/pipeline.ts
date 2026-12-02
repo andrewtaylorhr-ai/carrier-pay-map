@@ -266,6 +266,18 @@ export function holdAfterDqp(d: PipelineDriver): Touch | null {
 }
 
 // Submissions per roster recruiter per day of the month, for the Daily Tracker.
+// The drivers each recruiter submitted, by day of the month.
+export function submittedByDay(p: Pipeline, ym: string): Record<string, Record<number, { name: string; carrier: string }[]>> {
+  const out: Record<string, Record<number, { name: string; carrier: string }[]>> = {};
+  for (const d of p.drivers) {
+    if (!d.recruiter) continue;
+    const day = dayOf(d.at);
+    if (!day.startsWith(ym)) continue;
+    ((out[d.recruiter] ??= {})[Number(day.slice(8))] ??= []).push({ name: d.name, carrier: d.carrier });
+  }
+  return out;
+}
+
 export function submissionsByDay(p: Pipeline, ym: string): Record<string, Record<number, number>> {
   const out: Record<string, Record<number, number>> = {};
   for (const d of p.drivers) {

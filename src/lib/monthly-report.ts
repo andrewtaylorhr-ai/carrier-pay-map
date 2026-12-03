@@ -97,7 +97,24 @@ export function buildMonthReport(data: TrackerData, pipeline: Pipeline, ym: stri
   }
   const carriers = [...byCarrier.values()].sort((a, b) => b.submitted - a.submitted || a.carrier.localeCompare(b.carrier));
 
-  const nameKey = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, " ").trim();
+  // the same driver whatever the spelling: first and last name only (no
+  // middle names or Jr/Sr), in either order
+  const nameKey = (s: string) => {
+    const w = s
+      .toLowerCase()
+      .replace(/[^a-z\s]+/g, "")
+      .split(/\s+/)
+      .filter((x) => x && !/^(jr|sr|ii|iii|iv)$/.test(x));
+    return w.length > 1 ? [w[0], w[w.length - 1]].sort().join(" ") : w.join(" ");
+  };
+  // "PAM" and "Pam Transportation", "USX" and "US Xpress" are one carrier
+  const carrierKey = (s: string) => {
+    const k = s
+      .toLowerCase()
+      .replace(/\b(transportation|transport|trucking|logistics|inc|llc|co)\b/g, "")
+      .replace(/[^a-z]+/g, "");
+    return k === "usx" ? "usxpress" : k;
+  };
   const who = (d: Pipeline["drivers"][number]) => d.recruiter || d.emailRecruiter || "Not given";
 
   const bySubmitter = new Map<string, SubmitterMonth & { counts: Map<string, { carrier: string; n: number }> }>();
@@ -130,7 +147,7 @@ export function buildMonthReport(data: TrackerData, pipeline: Pipeline, ym: stri
     const dqDay = dayOf(d.dq[0].at);
     if (!dqDay.startsWith(ym)) continue;
     const later = (sameDriver.get(nameKey(d.name)) ?? []).filter((x) => x.at > d.at);
-    const other = later.find((x) => nameKey(x.carrier) !== nameKey(d.carrier));
+    const other = later.find((x) => carrierKey(x.carrier) !== carrierKey(d.carrier));
     dq.push({
       key: d.key,
       driver: d.name,

@@ -24,6 +24,28 @@ export interface CarrierMonth {
   hired: number; // ... hired, as the emails say
 }
 
+// who submitted to which carrier this month (Driver Pipeline)
+export interface SubmitterMonth {
+  name: string; // roster recruiter, else the name in the email
+  total: number;
+  carriers: { carrier: string; n: number }[]; // most first
+  drivers: { name: string; carrier: string; day: string }[]; // newest first
+}
+
+// A driver DQ'd this month, and whether they were sent to another carrier
+// afterwards, so the lead isn't wasted.
+export interface DqResubmit {
+  key: string;
+  driver: string;
+  recruiter: string;
+  carrier: string; // the carrier that DQ'd them
+  submitted: string; // day submitted there
+  dqDay: string;
+  reason: string; // the DQ note
+  next: { carrier: string; recruiter: string; day: string; hired: boolean; dq: boolean } | null;
+  sameCarrierAgain: boolean; // only sent to the same carrier again
+}
+
 export interface MonthReport {
   ym: string;
   label: string;
@@ -31,6 +53,8 @@ export interface MonthReport {
   weeks: { label: string; subs: number; hires: number }[];
   notes: HireNote[]; // the hired drivers written down in the tracker
   carriers: CarrierMonth[];
+  submitters: SubmitterMonth[];
+  dq: DqResubmit[]; // not sent anywhere else first, then newest DQ first
   totals: { subs: number; hires: number; dqp: number; atDqp: number; present: number; worked: number };
 }
 
@@ -73,11 +97,59 @@ export function buildMonthReport(data: TrackerData, pipeline: Pipeline, ym: stri
   }
   const carriers = [...byCarrier.values()].sort((a, b) => b.submitted - a.submitted || a.carrier.localeCompare(b.carrier));
 
+  const nameKey = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, " ").trim();
+  const who = (d: Pipeline["drivers"][number]) => d.recruiter || d.emailRecruiter || "Not given";
+
+  const bySubmitter = new Map<string, SubmitterMonth & { counts: Map<string, { carrier: string; n: number }> }>();
+  for (const d of pipeline.drivers) {
+    const day = dayOf(d.at);
+    if (!day.startsWith(ym)) continue;
+    const name = who(d);
+    const s = bySubmitter.get(name) ?? { name, total: 0, carriers: [], drivers: [] as SubmitterMonth["drivers"], counts: new Map() };
+    const carrier = d.carrier || "Not given";
+    const c = s.counts.get(carrier.toLowerCase()) ?? { carrier, n: 0 };
+    c.n++;
+    s.counts.set(carrier.toLowerCase(), c);
+    s.total++;
+    s.drivers.push({ name: d.name, carrier, day });
+    bySubmitter.set(name, s);
+  }
+  const submitters: SubmitterMonth[] = [...bySubmitter.values()]
+    .map(({ counts, ...s }) => ({ ...s, carriers: [...counts.values()].sort((a, b) => b.n - a.n || a.carrier.localeCompare(b.carrier)) }))
+    .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+
+  // every submission of the same driver, oldest first
+  const sameDriver = new Map<string, Pipeline["drivers"]>();
+  for (const d of [...pipeline.drivers].reverse()) {
+    const k = nameKey(d.name);
+    sameDriver.set(k, [...(sameDriver.get(k) ?? []), d]);
+  }
+  const dq: DqResubmit[] = [];
+  for (const d of pipeline.drivers) {
+    if (!d.dq.length || d.hired.length) continue;
+    const dqDay = dayOf(d.dq[0].at);
+    if (!dqDay.startsWith(ym)) continue;
+    const later = (sameDriver.get(nameKey(d.name)) ?? []).filter((x) => x.at > d.at);
+    const other = later.find((x) => nameKey(x.carrier) !== nameKey(d.carrier));
+    dq.push({
+      key: d.key,
+      driver: d.name,
+      recruiter: who(d),
+      carrier: d.carrier || "Not given",
+      submitted: dayOf(d.at),
+      dqDay,
+      reason: d.dq[0].text,
+      next: other ? { carrier: other.carrier || "Not given", recruiter: who(other), day: dayOf(other.at), hired: !!other.hired.length, dq: !!other.dq.length } : null,
+      sameCarrierAgain: !other && later.length > 0,
+    });
+  }
+  dq.sort((a, b) => Number(!!a.next) - Number(!!b.next) || b.dqDay.localeCompare(a.dqDay));
+
   const totals = recruiters.reduce(
     (t, r) => ({ subs: t.subs + r.subs, hires: t.hires + r.hires, dqp: t.dqp + r.dqp, atDqp: t.atDqp + r.atDqp, present: t.present + r.present, worked: t.worked + r.worked }),
     { subs: 0, hires: 0, dqp: 0, atDqp: 0, present: 0, worked: 0 }
   );
-  return { ym, label: monthLabel(ym), recruiters, weeks, notes, carriers, totals };
+  return { ym, label: monthLabel(ym), recruiters, weeks, notes, carriers, submitters, dq, totals };
 }
 
 // counts of a field across the hire notes, most first
@@ -131,6 +203,31 @@ export function exportMonthReport(r: MonthReport, prev: MonthReport, teamOf: (na
     wb,
     XLSX.utils.json_to_sheet(r.carriers.map((c) => ({ Carrier: c.carrier, Submitted: c.submitted, "DQ'd": c.dq, "On hold": c.hold, Hired: c.hired }))),
     "Carriers"
+  );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      r.submitters.flatMap((s) => s.carriers.map((c) => ({ Recruiter: s.name, Carrier: c.carrier, Submitted: c.n, "Recruiter total": s.total })))
+    ),
+    "Who submits where"
+  );
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      r.dq.map((x) => ({
+        Driver: x.driver,
+        Recruiter: x.recruiter,
+        "DQ'd by": x.carrier,
+        Submitted: x.submitted,
+        "DQ'd": x.dqDay,
+        "Sent to next": x.next?.carrier ?? (x.sameCarrierAgain ? "Same carrier again" : "Not sent yet"),
+        "Sent on": x.next?.day ?? "",
+        "Sent by": x.next?.recruiter ?? "",
+        Result: x.next ? (x.next.hired ? "Hired" : x.next.dq ? "DQ'd again" : "Open") : "",
+        "DQ note": x.reason,
+      }))
+    ),
+    "DQ'd drivers"
   );
   XLSX.utils.book_append_sheet(
     wb,

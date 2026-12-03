@@ -1,21 +1,23 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
-import { CalendarCheck, ChevronLeft, ChevronRight, ClipboardList, Download, Percent, Send, Trophy, Users } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { CalendarCheck, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, Download, Percent, RefreshCw, Send, Trophy, Users } from "lucide-react";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
 import { usePipeline } from "@/lib/hooks/usePipeline";
 import { EMPTY_TRACKER, shiftMonth, toMondayWeeks, type TrackerData } from "@/lib/tracker";
-import { buildMonthReport, countBy, exportMonthReport, pct, rate } from "@/lib/monthly-report";
+import { buildMonthReport, countBy, exportMonthReport, pct, rate, type DqResubmit, type SubmitterMonth } from "@/lib/monthly-report";
+import { todayDay } from "@/lib/pipeline";
 import { StatCard } from "@/components/shared/StatCard";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 
 const TEAM_LABEL: Record<RecruiterTeam, string> = { uzbek: "Uzbek", philippines: "Philippines" };
 
-const thisMonth = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-};
+// the month and day in US Central time, like the pipeline emails
+const thisMonth = () => todayDay().slice(0, 7);
+const shortDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const daysSince = (iso: string) => Math.max(0, Math.round((Date.parse(`${todayDay()}T12:00:00`) - Date.parse(`${iso}T12:00:00`)) / 864e5));
+const when = (iso: string) => new Date(iso).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 const card = "rounded-xl border border-[var(--cpm-border)] bg-[var(--cpm-panel)]";
 const th = "px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-[var(--cpm-text-faint)] whitespace-nowrap";
@@ -72,6 +74,138 @@ function CountTable({ rows, label }: { rows: { name: string; n: number }[]; labe
   );
 }
 
+// Each recruiter's submissions this month split by carrier; click a row for the drivers.
+function SubmittersTable({ rows }: { rows: SubmitterMonth[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <table className="w-full">
+      <thead>
+        <tr>
+          <th className={th}>Recruiter</th>
+          <th className={`${th} ${num}`}>Subs</th>
+          <th className={th}>Carriers</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((s) => (
+          <Fragment key={s.name}>
+            <tr className="border-t border-[var(--cpm-border)] cursor-pointer hover:bg-[var(--cpm-panel-alt)]" onClick={() => setOpen(open === s.name ? null : s.name)}>
+              <td className={`${td} font-semibold`}>
+                <span className="inline-flex items-center gap-1">
+                  <ChevronDown size={13} className={`transition-transform text-[var(--cpm-text-faint)] ${open === s.name ? "" : "-rotate-90"}`} />
+                  {s.name}
+                </span>
+              </td>
+              <td className={`${td} ${num} font-semibold`}>{s.total}</td>
+              <td className={`${td} !whitespace-normal`}>
+                <div className="flex flex-wrap gap-1">
+                  {s.carriers.map((c) => (
+                    <span key={c.carrier} className="rounded-full border border-[var(--cpm-border)] bg-[var(--cpm-panel-alt)] px-2 py-0.5 text-[11.5px]">
+                      {c.carrier} <b className="tabular-nums">{c.n}</b>
+                    </span>
+                  ))}
+                </div>
+              </td>
+            </tr>
+            {open === s.name && (
+              <tr className="bg-[var(--cpm-panel-alt)]">
+                <td colSpan={3} className="px-3 py-2">
+                  <div className="grid gap-x-6 gap-y-0.5 text-[12px] [grid-template-columns:repeat(auto-fill,minmax(260px,1fr))]">
+                    {s.drivers.map((d, i) => (
+                      <div key={i} className="flex gap-2 min-w-0">
+                        <span className="w-[46px] shrink-0 text-[var(--cpm-text-faint)]">{shortDay(d.day)}</span>
+                        <span className="truncate font-semibold text-[var(--cpm-text)]">{d.name}</span>
+                        <span className="ml-auto truncate text-[var(--cpm-text-dim)]">{d.carrier}</span>
+                      </div>
+                    ))}
+                  </div>
+                </td>
+              </tr>
+            )}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// Drivers DQ'd this month: sent to another carrier yet, or is the lead sitting there?
+function DqTable({ rows }: { rows: DqResubmit[] }) {
+  const [onlyOpen, setOnlyOpen] = useState(false);
+  const shown = onlyOpen ? rows.filter((x) => !x.next) : rows;
+  const waiting = rows.filter((x) => !x.next).length;
+  return (
+    <>
+      <div className="px-4 py-2 flex items-center gap-3 flex-wrap border-b border-[var(--cpm-border)] text-[12.5px]">
+        <span>
+          <b style={{ color: "var(--cpm-green)" }}>{rows.length - waiting}</b> of <b>{rows.length}</b> sent to another carrier
+        </span>
+        {waiting > 0 && (
+          <span style={{ color: "var(--cpm-red)" }}>
+            <b>{waiting}</b> not sent anywhere yet
+          </span>
+        )}
+        <label className="ml-auto inline-flex items-center gap-1.5 text-[12px] text-[var(--cpm-text-dim)] cursor-pointer">
+          <input type="checkbox" checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} /> Only not sent yet
+        </label>
+      </div>
+      <table className="w-full">
+        <thead>
+          <tr>
+            <th className={th}>Driver</th>
+            <th className={th}>Recruiter</th>
+            <th className={th}>DQ&apos;d by</th>
+            <th className={th}>DQ&apos;d</th>
+            <th className={th}>Why</th>
+            <th className={th}>Sent to next</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((x) => {
+            const days = daysSince(x.dqDay);
+            return (
+              <tr key={x.key} className="border-t border-[var(--cpm-border)]">
+                <td className={`${td} font-semibold`}>{x.driver}</td>
+                <td className={`${td} text-[var(--cpm-text-dim)]`}>{x.recruiter}</td>
+                <td className={td}>{x.carrier}</td>
+                <td className={`${td} text-[var(--cpm-text-dim)]`}>{shortDay(x.dqDay)}</td>
+                <td className={`${td} max-w-[320px] truncate text-[var(--cpm-text-dim)]`} title={x.reason}>
+                  {x.reason}
+                </td>
+                <td className={td}>
+                  {x.next ? (
+                    <span>
+                      <b style={{ color: "var(--cpm-green)" }}>{x.next.carrier}</b>
+                      <span className="text-[var(--cpm-text-dim)]">
+                        {" "}
+                        · {shortDay(x.next.day)}
+                        {x.next.recruiter !== x.recruiter ? ` · by ${x.next.recruiter}` : ""}
+                        {x.next.hired ? " · hired" : x.next.dq ? " · DQ'd again" : ""}
+                      </span>
+                    </span>
+                  ) : (
+                    <span style={{ color: "var(--cpm-red)" }}>
+                      <b>Not sent yet</b> · {days} day{days === 1 ? "" : "s"}
+                      {x.sameCarrierAgain ? " · only to the same carrier again" : ""}
+                    </span>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+          {!shown.length && (
+            <tr>
+              <td colSpan={6} className="px-4 py-4 text-[12.5px] text-[var(--cpm-text-faint)]">
+                Every DQ&apos;d driver has been sent to another carrier.
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
 // The month's report, filled in from the Daily Tracker and Driver Pipeline,
 // compared with the month before.
 export function AutoMonthlyReport() {
@@ -79,10 +213,21 @@ export function AutoMonthlyReport() {
   const [data] = useLocalStorageState<TrackerData>("cdlPayMapTracker", EMPTY_TRACKER, {
     migrate: (raw) => toMondayWeeks(raw as TrackerData),
   });
-  const { pipeline, loadingEmails } = usePipeline();
+  const { pipeline, loadingEmails, inbox } = usePipeline();
   const cloud = useCloud();
   const signedIn = cloud.status === "ready" || cloud.status === "error";
   const [ym, setYm] = useState(thisMonth);
+  // a page left open overnight moves on to the new month by itself
+  const [current, setCurrent] = useState(thisMonth);
+  useEffect(() => {
+    const t = setInterval(() => {
+      const now = thisMonth();
+      if (now === current) return;
+      setYm((m) => (m === current ? now : m));
+      setCurrent(now);
+    }, 60e3);
+    return () => clearInterval(t);
+  }, [current]);
   const r = useMemo(() => buildMonthReport(data, pipeline, ym), [data, pipeline, ym]);
   const prev = useMemo(() => buildMonthReport(data, pipeline, shiftMonth(ym, -1)), [data, pipeline, ym]);
   const prevShort = prev.label.split(" ")[0];
@@ -117,12 +262,17 @@ export function AutoMonthlyReport() {
       <div className="flex items-center gap-2 flex-wrap">
         <h2 className="text-[16px] font-bold text-[var(--cpm-text)]">Monthly report</h2>
         <span className="text-[12px] text-[var(--cpm-text-faint)]">filled in from the Daily Tracker and Driver Pipeline</span>
+        {ym === current && signedIn && (
+          <span className="inline-flex items-center gap-1 text-[11.5px] text-[var(--cpm-text-faint)]" title="This month updates by itself as the emails and the Daily Tracker change">
+            <RefreshCw size={11} /> live{inbox.updatedAt ? ` · emails checked ${when(inbox.updatedAt)}` : ""}
+          </span>
+        )}
         <div className="ml-auto flex items-center gap-1">
           <button type="button" className="ghostBtn !px-2" onClick={() => setYm((m) => shiftMonth(m, -1))} aria-label="Previous month">
             <ChevronLeft size={15} />
           </button>
           <span className="text-[13px] font-semibold text-[var(--cpm-text)] w-[130px] text-center">{r.label}</span>
-          <button type="button" className="ghostBtn !px-2" onClick={() => setYm((m) => shiftMonth(m, 1))} disabled={ym >= thisMonth()} aria-label="Next month">
+          <button type="button" className="ghostBtn !px-2" onClick={() => setYm((m) => shiftMonth(m, 1))} disabled={ym >= current} aria-label="Next month">
             <ChevronRight size={15} />
           </button>
           <button type="button" className="ghostBtn ml-2" onClick={() => exportMonthReport(r, prev, teamName)} disabled={empty}>
@@ -294,6 +444,22 @@ export function AutoMonthlyReport() {
               <CountTable rows={countBy(r.notes, (n) => n.state)} label="State" />
             </Section>
           </div>
+
+          <Section title="Who submits to which carrier" right="Click a recruiter to see their drivers">
+            {r.submitters.length ? (
+              <SubmittersTable rows={r.submitters} />
+            ) : (
+              <p className="px-4 py-4 text-[12.5px] text-[var(--cpm-text-faint)]">{loadingEmails ? "Loading the emails…" : "No submission emails this month."}</p>
+            )}
+          </Section>
+
+          <Section title="DQ'd drivers: sent to another carrier?" right="Send a DQ'd driver to another carrier instead of spending a new lead">
+            {r.dq.length ? (
+              <DqTable rows={r.dq} />
+            ) : (
+              <p className="px-4 py-4 text-[12.5px] text-[var(--cpm-text-faint)]">{loadingEmails ? "Loading the emails…" : "No drivers DQ'd this month."}</p>
+            )}
+          </Section>
 
           <Section title="Submissions by carrier" right="Drivers submitted this month, from the Driver Pipeline emails">
             {r.carriers.length ? (

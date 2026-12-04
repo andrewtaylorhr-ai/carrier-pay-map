@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { BadgeCheck, CalendarCheck, CalendarDays, CalendarX, PauseCircle, Check, Copy, MessageSquareReply, Send, Settings2, UserCog, X } from "lucide-react";
+import { BadgeCheck, CalendarCheck, CalendarDays, CalendarX, PauseCircle, Check, Copy, MessageSquareReply, Send, Settings2, UserCheck, UserCog, X } from "lucide-react";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import { usePipeline } from "@/lib/hooks/usePipeline";
 import { PipelineGrid } from "./PipelineGrid";
@@ -21,7 +21,7 @@ const segBtn = (on: boolean) =>
     on ? "bg-[var(--cpm-accent)] text-[var(--cpm-accent-ink)]" : "text-[var(--cpm-text-dim)] hover:text-[var(--cpm-text)]"
   }`;
 
-type Tab = "subs" | "grid" | "follow" | "dqp" | "hired" | "hold" | "dqpdq";
+type Tab = "subs" | "grid" | "follow" | "dqp" | "show" | "hired" | "hold" | "dqpdq";
 // the Follow-ups step tabs, in the order a driver goes through them
 const STEP_TAB_ORDER = ["rc", "app", "admin", "calling", "docs", "account", "noresp", "declined"] as const;
 type Range = "today" | "week" | "month" | "last" | "all";
@@ -66,6 +66,7 @@ export function PipelineApp() {
   const { recruiters, getRecruiterTeam, getRecruiterStatus, recruiterColor } = useCarrierMap();
   const { inbox, loadingEmails, settings, setSettings, pipeline } = usePipeline();
   const [tab, setTab] = useState<Tab>("subs");
+  const [showPick, setShowPick] = useState<"" | "showed" | "noshow">("");
   const [range, setRange] = useState<Range>("week");
   const [team, setTeam] = useState<RecruiterTeam | "">("");
   const [who, setWho] = useState("");
@@ -101,6 +102,13 @@ export function PipelineApp() {
   const dqp = people
     .filter((d) => !d.hired.length && !dqAfterDqp(d) && !holdAfterDqp(d) && d.dqp.some((x) => inRange(x.at)))
     .sort((a, b) => (b.dqp.at(-1)?.at ?? "").localeCompare(a.dqp.at(-1)?.at ?? ""));
+  // drivers a note says showed up to their DQP, or didn't, newest first
+  const shows = people
+    .map((d) => ({ d, s: dqpShow(d) }))
+    .filter((r): r is { d: PipelineDriver; s: NonNullable<ReturnType<typeof dqpShow>> } => !!r.s && inRange(r.s.touch.at))
+    .sort((a, b) => b.s.touch.at.localeCompare(a.s.touch.at));
+  const showed = shows.filter((r) => r.s.show).length;
+  const showShown = shows.filter((r) => !showPick || r.s.show === (showPick === "showed")).map((r) => r.d);
   // hired drivers leave the DQP list for their own tab
   const hired = people
     .map((d) => ({ d, x: d.hired[0] }))
@@ -233,6 +241,9 @@ export function PipelineApp() {
           <button type="button" className={segBtn(tab === "dqp")} onClick={() => setTab("dqp")}>
             <CalendarCheck size={14} /> DQP scheduled
           </button>
+          <button type="button" className={segBtn(tab === "show")} onClick={() => setTab("show")}>
+            <UserCheck size={14} /> Show
+          </button>
           <button type="button" className={segBtn(tab === "hired")} onClick={() => setTab("hired")}>
             <BadgeCheck size={14} /> Hired
           </button>
@@ -284,7 +295,6 @@ export function PipelineApp() {
             drivers={subs}
             emptyText="No submissions in this range."
             prefix="s"
-            showCol
             open={open}
             setOpen={setOpen}
             recruiterCell={recruiterCell}
@@ -421,6 +431,38 @@ export function PipelineApp() {
             onHide={hide}
           />
           <Unmatched list={pipeline.unmatchedDqp.filter((e) => inRange(e.at))} what="DQP" onHide={hide} />
+        </section>
+      )}
+
+      {tab === "show" && (
+        <section className={card}>
+          <div className="px-4 py-2.5 border-b border-[var(--cpm-border)] flex items-center gap-3 flex-wrap">
+            <h3 className="text-[14px] font-bold text-[var(--cpm-text)]">Show · {shows.length}</h3>
+            <div className="flex items-center gap-0.5 p-[3px] rounded-lg bg-[var(--cpm-panel-alt)] border border-[var(--cpm-border)]">
+              <button type="button" className={segBtn(!showPick)} onClick={() => setShowPick("")}>
+                All {shows.length}
+              </button>
+              <button type="button" className={segBtn(showPick === "showed")} onClick={() => setShowPick("showed")}>
+                <span style={{ color: "#22c55e" }}>●</span> Showed {showed}
+              </button>
+              <button type="button" className={segBtn(showPick === "noshow")} onClick={() => setShowPick("noshow")}>
+                <span style={{ color: "#ff6b6e" }}>●</span> No show {shows.length - showed}
+              </button>
+            </div>
+            <span className="text-[11.5px] text-[var(--cpm-text-faint)]">
+              Drivers whose notes say they showed up to their DQP (&quot;showed up&quot;, &quot;arrived at orientation&quot;, &quot;completed the DQP&quot;) or didn&apos;t (&quot;no show&quot;, &quot;did not show&quot;, &quot;missed the DQP&quot;), by the day of that note. A DQP booked again starts over.
+            </span>
+          </div>
+          <DriverTable
+            drivers={showShown}
+            emptyText="No show or no-show notes in this range."
+            prefix="o"
+            showCol
+            open={open}
+            setOpen={setOpen}
+            recruiterCell={recruiterCell}
+            onHide={hide}
+          />
         </section>
       )}
 

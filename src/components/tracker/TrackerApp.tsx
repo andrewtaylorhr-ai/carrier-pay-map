@@ -60,7 +60,7 @@ export function TrackerApp() {
   const anchor = useRef<string | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
   // the Hire or Submission cell whose note box is open, and where to show it
-  const [noteAt, setNoteAt] = useState<{ kind: "hire" | "sub"; name: string; week: number; x: number; y: number; below: boolean } | null>(null);
+  const [noteAt, setNoteAt] = useState<{ kind: "hire" | "sub"; name: string; week: number; day?: number; x: number; y: number; below: boolean } | null>(null);
 
   const weeks = useMemo(() => monthWeeks(ym), [ym]);
   const days = weeks.flatMap((w) => w.days);
@@ -70,8 +70,7 @@ export function TrackerApp() {
   const emailSubs = useMemo(() => submissionsByDay(pipeline, ym), [pipeline, ym]);
   const rows = useMemo(() => withEmailSubs(data.months[ym] || {}, emailSubs), [data.months, ym, emailSubs]);
   const emailDrivers = useMemo(() => submittedByDay(pipeline, ym), [pipeline, ym]);
-  const weekEmail = (name: string, w: Week): EmailSub[] =>
-    w.days.flatMap((d) => (emailDrivers[name]?.[d] ?? []).map((e) => ({ name: e.name, carrier: e.carrier, day: d })));
+  const dayEmail = (name: string, d: number): EmailSub[] => (emailDrivers[name]?.[d] ?? []).map((e) => ({ name: e.name, carrier: e.carrier, day: d }));
   const now = new Date();
   const today = ym === thisMonth() ? now.getDate() : null;
 
@@ -169,10 +168,10 @@ export function TrackerApp() {
       else delete subNotes[w];
       return { ...r, subNotes };
     });
-  const openNotes = (name: string, w: number, cell: HTMLElement, kind: "hire" | "sub" = "hire") => {
+  const openNotes = (name: string, w: number, cell: HTMLElement, kind: "hire" | "sub" = "hire", day?: number) => {
     const box = cell.getBoundingClientRect();
     const below = box.bottom + 260 < window.innerHeight;
-    setNoteAt({ kind, name, week: w, x: Math.max(8, Math.min(box.left, window.innerWidth - 570)), y: below ? box.bottom + 4 : box.top - 4, below });
+    setNoteAt({ kind, name, week: w, day, x: Math.max(8, Math.min(box.left, window.innerWidth - 570)), y: below ? box.bottom + 4 : box.top - 4, below });
   };
   const usedCompanies = useMemo(
     () => [
@@ -529,29 +528,37 @@ export function TrackerApp() {
                           <td className="stick c3 calc hire">{totalHires(r)}</td>
                           {weeks.map((w) => (
                             <Fragment key={w.idx}>
-                              {w.days.map((d) => (
-                                <td key={d} className={dayClass(d)} title={dayOff(ym, d) ?? undefined}>
-                                  {num(`${name} ${dayLabel(ym, d)}`, r?.sub?.[d], (v) => setIn(name, "sub", d, v), ri, c++, (emailSubs[name]?.[d] ?? 0) > (data.months[ym]?.[name]?.sub?.[d] ?? 0) ? "fromEmail" : "")}
-                                </td>
-                              ))}
-                              {(() => {
-                                const email = weekEmail(name, w);
-                                const typed = r?.subNotes?.[w.idx] ?? [];
-                                const total = weekSubs(r, w);
+                              {w.days.map((d) => {
+                                // the day's drivers: from the emails, plus any typed in
+                                const email = dayEmail(name, d);
+                                const typed = (r?.subNotes?.[w.idx] ?? []).filter((n) => n.day === d);
+                                const total = r?.sub?.[d] ?? 0;
                                 const listed = email.length + typed.length;
                                 const missing = total > listed || typed.some(subNoteMissing);
+                                const noted = total > 0 || listed > 0;
                                 return (
                                   <td
-                                    className={`calc sub noteCell clickNote${listed && !missing ? " hasNote" : ""}${missing ? " missing" : ""}`}
-                                    title={`${listed ? subsTitle(ym, email, typed) : "No drivers listed"}${total > listed ? `
-${total - listed} without a name: click to add them` : ""}
-Click to see or add drivers`}
-                                    onClick={(e) => openNotes(name, w.idx, e.currentTarget, "sub")}
+                                    key={d}
+                                    className={[dayClass(d), noted && "noteCell", noted && listed && !missing && "hasNote", noted && missing && "missing"].filter(Boolean).join(" ") || undefined}
+                                    title={
+                                      noted
+                                        ? `${listed ? subsTitle(ym, email, typed) : "No drivers listed"}${total > listed ? `\n${total - listed} without a name: click the note to add them` : ""}`
+                                        : dayOff(ym, d) ?? undefined
+                                    }
                                   >
-                                    {total || ""}
+                                    {num(`${name} ${dayLabel(ym, d)}`, r?.sub?.[d], (v) => setIn(name, "sub", d, v), ri, c++, (emailSubs[name]?.[d] ?? 0) > (data.months[ym]?.[name]?.sub?.[d] ?? 0) ? "fromEmail" : "")}
+                                    <button
+                                      type="button"
+                                      className="noteBtn"
+                                      onClick={(e) => openNotes(name, w.idx, e.currentTarget.parentElement!, "sub", d)}
+                                      aria-label={`${name} ${dayLabel(ym, d)} drivers submitted`}
+                                    >
+                                      <StickyNote size={10} />
+                                    </button>
                                   </td>
                                 );
-                              })()}
+                              })}
+                              <td className="calc sub">{weekSubs(r, w) || ""}</td>
                               {(() => {
                                 const saved = r?.hireNotes?.[w.idx] ?? [];
                                 const notes = weekNotes(r, w.idx);
@@ -720,26 +727,28 @@ Click to see or add drivers`}
         </div>
       )}
 
-      {noteAt?.kind === "sub" && weeks[noteAt.week] && (
-        <SubNotesBox
-          recruiter={noteAt.name}
-          ym={ym}
-          week={weeks[noteAt.week]}
-          email={weekEmail(noteAt.name, weeks[noteAt.week])}
-          notes={rows[noteAt.name]?.subNotes?.[noteAt.week] ?? []}
-          unnamed={Math.max(
-            0,
-            weekSubs(rows[noteAt.name], weeks[noteAt.week]) -
-              weekEmail(noteAt.name, weeks[noteAt.week]).length -
-              (rows[noteAt.name]?.subNotes?.[noteAt.week]?.length ?? 0)
-          )}
-          at={noteAt}
-          today={today}
-          usedCompanies={usedCompanies}
-          onChange={(notes) => setSubNotes(noteAt.name, noteAt.week, notes)}
-          onClose={() => setNoteAt(null)}
-        />
-      )}
+      {noteAt?.kind === "sub" && noteAt.day != null && weeks[noteAt.week] && (() => {
+        // one day's drivers; typed ones are kept with the rest of their week
+        const day = noteAt.day;
+        const weekTyped = rows[noteAt.name]?.subNotes?.[noteAt.week] ?? [];
+        const dayTyped = weekTyped.filter((n) => n.day === day);
+        const email = dayEmail(noteAt.name, day);
+        return (
+          <SubNotesBox
+            recruiter={noteAt.name}
+            ym={ym}
+            week={{ idx: noteAt.week, days: [day] }}
+            email={email}
+            notes={dayTyped}
+            unnamed={Math.max(0, (rows[noteAt.name]?.sub?.[day] ?? 0) - email.length - dayTyped.length)}
+            at={noteAt}
+            today={today}
+            usedCompanies={usedCompanies}
+            onChange={(notes) => setSubNotes(noteAt.name, noteAt.week, [...weekTyped.filter((n) => n.day !== day), ...notes])}
+            onClose={() => setNoteAt(null)}
+          />
+        );
+      })()}
       {attNoteAt && rows[attNoteAt.name]?.att?.[attNoteAt.day] && NEEDS_REASON.includes(rows[attNoteAt.name]!.att![attNoteAt.day]) && (
         <AttNoteBox
           recruiter={attNoteAt.name}
@@ -770,7 +779,7 @@ Click to see or add drivers`}
         {tab === "subs" ? (
           <>
             Type submissions per day and hires per week — weekly and monthly totals, the TOTAL row and App-to-Hire % fill
-            in by themselves. Enter / arrow keys move between cells. Click a week's Submission cell to see each driver submitted and their carrier (from the emails), or add others by hand. Click the note on a week's Hire cell to add each driver's full name, company and hire date (red corner = names added, yellow = names missing). Click a # to color rows, or a header to color it; drag a # up or down to move the row. Saved for the team when a manager is signed in.
+            in by themselves. Enter / arrow keys move between cells. Click the note on a day's submission cell to see each driver submitted that day and their carrier (from the emails), or add others by hand. Click the note on a week's Hire cell to add each driver's full name, company and hire date (red corner = names added, yellow = names missing). Click a # to color rows, or a header to color it; drag a # up or down to move the row. Saved for the team when a manager is signed in.
           </>
         ) : (
           <>

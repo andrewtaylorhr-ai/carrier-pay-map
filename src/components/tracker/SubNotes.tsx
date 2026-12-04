@@ -6,7 +6,7 @@
 import { useEffect, useRef } from "react";
 import { Mail, Plus, Trash2, X } from "lucide-react";
 import { CARRIERS, CARRIER_ORDER } from "@/lib/carriers/data";
-import { dayLabel, type SubNote, type Week } from "@/lib/tracker";
+import { dayLabel, weekdayShort, type SubNote, type Week } from "@/lib/tracker";
 
 const COMPANIES = [...CARRIER_ORDER.map((id) => CARRIERS[id].label), "Barr-Nunn", "Day & Ross"];
 
@@ -81,7 +81,9 @@ export function SubNotesBox({
         <div className="min-w-0">
           <div className="text-[13px] font-bold text-[var(--cpm-text)] truncate">{recruiter} · submissions</div>
           <div className="text-[11px] text-[var(--cpm-text-faint)]">
-            Week {week.idx + 1} · {dayLabel(ym, week.days[0])} – {dayLabel(ym, week.days[week.days.length - 1])}
+            {week.days.length === 1
+              ? `${weekdayShort(ym, week.days[0])} ${dayLabel(ym, week.days[0])}`
+              : `Week ${week.idx + 1} · ${dayLabel(ym, week.days[0])} – ${dayLabel(ym, week.days[week.days.length - 1])}`}
           </div>
         </div>
         <button type="button" className="iconBtn ml-auto" onClick={onClose} aria-label="Close">
@@ -89,7 +91,9 @@ export function SubNotesBox({
         </button>
       </div>
 
-      {!email.length && !notes.length && <div className="text-[12px] text-[var(--cpm-text-dim)] py-1">No drivers listed this week yet.</div>}
+      {!email.length && !notes.length && (
+        <div className="text-[12px] text-[var(--cpm-text-dim)] py-1">No drivers listed {week.days.length === 1 ? "this day" : "this week"} yet.</div>
+      )}
       <div className="flex flex-col gap-1.5">
         {email.map((e, i) => (
           <div key={`e${i}`} className="hireNoteLine items-center text-[12.5px]">

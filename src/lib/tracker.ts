@@ -34,6 +34,7 @@ export interface TrackerRow {
   dqp?: number;
   atDqp?: number;
   att?: Record<string, Attendance>; // day of month -> attendance
+  autoAtt?: number[]; // days marked present only because of a submission (worked out, never saved)
 }
 
 export interface TrackerData {
@@ -183,6 +184,8 @@ export const appToHire = (subs: number, hires: number) => (subs ? `${((hires / s
 // A month's typed rows with the submissions counted from the Driver Pipeline
 // emails and the typed submission notes filled in: a day counts the emails
 // plus the notes written for it, and a number typed by hand stays when it's higher.
+// Anyone with a submission on a day was at work, so a day with no attendance
+// marked by hand counts as present.
 export function withEmailSubs(typed: Record<string, TrackerRow>, emailSubs: Record<string, Record<number, number>>): Record<string, TrackerRow> {
   const out = { ...typed };
   for (const name of new Set([...Object.keys(typed), ...Object.keys(emailSubs)])) {
@@ -193,6 +196,15 @@ export function withEmailSubs(typed: Record<string, TrackerRow>, emailSubs: Reco
     const sub = { ...(r.sub || {}) };
     for (const [d, n] of Object.entries(byDay)) sub[d] = Math.max(sub[d] ?? 0, n);
     out[name] = { ...r, sub };
+  }
+  for (const [name, r] of Object.entries(out)) {
+    const days = Object.entries(r.sub || {})
+      .filter(([d, n]) => n > 0 && !r.att?.[d])
+      .map(([d]) => Number(d));
+    if (!days.length) continue;
+    const att = { ...(r.att || {}) };
+    for (const d of days) att[d] = "P";
+    out[name] = { ...r, att, autoAtt: days };
   }
   return out;
 }

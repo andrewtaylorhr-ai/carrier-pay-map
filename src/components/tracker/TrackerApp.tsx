@@ -643,6 +643,7 @@ Click to see or add drivers`}
                           </td>
                           {days.map((d) => {
                             const a = r?.att?.[d];
+                            const auto = !!r?.autoAtt?.includes(d);
                             const step = (dir: number) => {
                               const at = ATTENDANCE_CYCLE.indexOf(a);
                               const n = ATTENDANCE_CYCLE.length;
@@ -652,13 +653,17 @@ Click to see or add drivers`}
                               <td key={d} className={dayClass(d)} title={dayOff(ym, d) ?? undefined}>
                                 <button
                                   type="button"
-                                  className={`attCell${a ? " a" + a : ""}`}
+                                  className={`attCell${a ? " a" + a : ""}${auto ? " auto" : ""}`}
                                   onClick={(e) => step(e.shiftKey ? -1 : 1)}
                                   onContextMenu={(e) => {
                                     e.preventDefault();
                                     setAtt(name, d, undefined);
                                   }}
-                                  title={`${name}, ${dayLabel(ym, d)}: ${a ? ATTENDANCE_LABEL[a] : "not marked"} — click to change, right-click to clear`}
+                                  title={
+                                    auto
+                                      ? `${name}, ${dayLabel(ym, d)}: Present (made a submission) — click to change`
+                                      : `${name}, ${dayLabel(ym, d)}: ${a ? ATTENDANCE_LABEL[a] : "not marked"} — click to change, right-click to clear`
+                                  }
                                 >
                                   {a ?? ""}
                                 </button>

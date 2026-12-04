@@ -98,9 +98,9 @@ export function PipelineApp() {
   const stepOf = new Map(follow.map((d) => [d.key, driverStep(d)]));
   const stepCount = (k: FollowStep) => follow.filter((d) => stepOf.get(d.key) === k).length;
   const followShown = noFollowUp || !step ? follow : follow.filter((d) => stepOf.get(d.key) === step);
-  // drivers DQ'd after their DQP was scheduled leave the DQP list for their own tab
+  // drivers DQ'd, on hold, or with a show / no-show note leave the DQP list for their own tab
   const dqp = people
-    .filter((d) => !d.hired.length && !dqAfterDqp(d) && !holdAfterDqp(d) && d.dqp.some((x) => inRange(x.at)))
+    .filter((d) => !d.hired.length && !dqAfterDqp(d) && !holdAfterDqp(d) && !dqpShow(d) && d.dqp.some((x) => inRange(x.at)))
     .sort((a, b) => (b.dqp.at(-1)?.at ?? "").localeCompare(a.dqp.at(-1)?.at ?? ""));
   // drivers a note says showed up to their DQP, or didn't, newest first
   const shows = people
@@ -412,7 +412,7 @@ export function PipelineApp() {
           <div className="px-4 py-2.5 border-b border-[var(--cpm-border)] flex items-center gap-3 flex-wrap">
             <h3 className="text-[14px] font-bold text-[var(--cpm-text)]">DQP scheduled · {dqp.length}</h3>
             <span className="text-[11.5px] text-[var(--cpm-text-faint)]">
-              Drivers with a note saying a DQP was scheduled (or a status changed to Scheduled), matched by the driver&apos;s name. Drivers put on hold after that are under On hold, and drivers DQ&apos;d under DQP → DQ&apos;d.
+              Drivers with a note saying a DQP was scheduled (or a status changed to Scheduled), matched by the driver&apos;s name. Drivers who showed up (or didn&apos;t) move to Show, drivers put on hold to On hold, and drivers DQ&apos;d to DQP → DQ&apos;d.
             </span>
           </div>
           {!hasDqpEmails && (
@@ -424,7 +424,6 @@ export function PipelineApp() {
             drivers={dqp}
             emptyText="No DQP schedules in this range."
             prefix="d"
-            showCol
             open={open}
             setOpen={setOpen}
             recruiterCell={recruiterCell}

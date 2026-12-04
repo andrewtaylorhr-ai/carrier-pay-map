@@ -36,7 +36,7 @@ import {
   type TrackerRow,
 } from "@/lib/tracker";
 import { HireNotesBox, noteMissing, notesTitle } from "./HireNotes";
-import { SubNotesBox, subNoteMissing, subsTitle, type EmailSub } from "./SubNotes";
+import { SubNotesBox, subsTitle, type EmailSub } from "./SubNotes";
 import { AttNoteBox, NEEDS_REASON } from "./AttNote";
 
 const DEFAULT_ROW_COLOR = "#475569";
@@ -534,12 +534,11 @@ export function TrackerApp() {
                                 const typed = (r?.subNotes?.[w.idx] ?? []).filter((n) => n.day === d);
                                 const total = r?.sub?.[d] ?? 0;
                                 const listed = email.length + typed.length;
-                                const missing = total > listed || typed.some(subNoteMissing);
                                 const noted = total > 0 || listed > 0;
                                 return (
                                   <td
                                     key={d}
-                                    className={[dayClass(d), noted && "noteCell", noted && listed && !missing && "hasNote", noted && missing && "missing"].filter(Boolean).join(" ") || undefined}
+                                    className={[dayClass(d), noted && "noteCell"].filter(Boolean).join(" ") || undefined}
                                     title={
                                       noted
                                         ? `${listed ? subsTitle(ym, email, typed) : "No drivers listed"}${total > listed ? `\n${total - listed} without a name: click the note to add them` : ""}`

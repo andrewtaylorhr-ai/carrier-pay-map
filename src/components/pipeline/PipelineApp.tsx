@@ -280,75 +280,15 @@ export function PipelineApp() {
               </span>
             ))}
           </div>
-          <Table empty={!subs.length} emptyText="No submissions in this range.">
-            <thead>
-              <tr>
-                <th className={th}>Submitted</th>
-                <th className={th}>Driver</th>
-                <th className={th}>Carrier</th>
-                <th className={th}>Recruiter</th>
-                <th className={th}>Status</th>
-                <th className={th}>Recruiter message</th>
-                <th className={th} />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--cpm-border)]">
-              {subs.map((d) => {
-                // the whole conversation: the recruiter message, then every note in order
-                const notes = [...d.followups, ...d.dqp, ...d.dq, ...d.hold, ...d.hired].sort((x, y) => x.at.localeCompare(y.at));
-                const isOpen = open === `s${d.key}`;
-                return (
-                  <Fragment key={d.key}>
-                    <tr className="cursor-pointer hover:bg-[var(--cpm-panel-alt)]" onClick={() => setOpen(isOpen ? null : `s${d.key}`)}>
-                      <td className={`${td} whitespace-nowrap text-[var(--cpm-text-dim)]`}>{when(d.at)}</td>
-                      <td className={`${td} font-semibold`}>{d.name}</td>
-                      <td className={td}>{d.carrier || "—"}</td>
-                      <td className={td}>{recruiterCell(d)}</td>
-                      <td className={`${td} whitespace-nowrap`}>
-                        <StatusPill d={d} />
-                      </td>
-                      <td className={`${td} max-w-[420px] text-[var(--cpm-text-dim)]`}>
-                        <span className="line-clamp-2">{d.message || "—"}</span>
-                      </td>
-                      <td className={td}>
-                        <button
-                          type="button"
-                          className="text-[var(--cpm-text-faint)] hover:text-[#ff9a9d]"
-                          title="Remove (wrong or duplicate email)"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            hide(d.id, d.name);
-                          }}
-                        >
-                          <X size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                    {isOpen && (
-                      <tr className="bg-[var(--cpm-panel-alt)]">
-                        <td colSpan={7} className="px-4 py-2">
-                          <ol className="flex flex-col gap-1.5">
-                            <li className="text-[12px] text-[var(--cpm-text-dim)] whitespace-pre-line">
-                              <b className="text-[var(--cpm-text)]">Submitted {when(d.at)}</b> · {d.emailRecruiter || "Recruiter"}: {d.message || "—"}
-                            </li>
-                            {notes.map((f, i) => (
-                              <li key={f.id} className="text-[12px] text-[var(--cpm-text-dim)]">
-                                <b className="text-[var(--cpm-text)]">
-                                  {i + 1}. {when(f.at)}
-                                </b>{" "}
-                                · {f.text}
-                              </li>
-                            ))}
-                            {!notes.length && <li className="text-[12px] text-[var(--cpm-text-faint)]">No follow-ups yet.</li>}
-                          </ol>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </Table>
+          <DriverTable
+            drivers={subs}
+            emptyText="No submissions in this range."
+            prefix="s"
+            open={open}
+            setOpen={setOpen}
+            recruiterCell={recruiterCell}
+            onHide={hide}
+          />
         </section>
       )}
 
@@ -469,35 +409,15 @@ export function PipelineApp() {
               No DQP notes read yet. When a carrier recruiter writes that a DQP is scheduled, the driver shows here.
             </div>
           )}
-          <Table empty={!dqp.length} emptyText="No DQP schedules in this range.">
-            <thead>
-              <tr>
-                <th className={th}>Driver</th>
-                <th className={th}>Carrier</th>
-                <th className={th}>Recruiter</th>
-                <th className={th}>Submitted</th>
-                <th className={th}>DQP note</th>
-                <th className={th}>Note</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--cpm-border)]">
-              {dqp.map((d) => {
-                const x = d.dqp.at(-1)!;
-                return (
-                  <tr key={d.key}>
-                    <td className={`${td} font-semibold`}>{d.name}</td>
-                    <td className={td}>{d.carrier || "—"}</td>
-                    <td className={td}>{recruiterCell(d)}</td>
-                    <td className={`${td} whitespace-nowrap text-[var(--cpm-text-dim)]`}>{when(d.at)}</td>
-                    <td className={`${td} whitespace-nowrap`}>{when(x.at)}</td>
-                    <td className={`${td} max-w-[420px] text-[var(--cpm-text-dim)]`}>
-                      <Expandable text={x.text} open={open === `d${d.key}`} onToggle={() => setOpen(open === `d${d.key}` ? null : `d${d.key}`)} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </Table>
+          <DriverTable
+            drivers={dqp}
+            emptyText="No DQP schedules in this range."
+            prefix="d"
+            open={open}
+            setOpen={setOpen}
+            recruiterCell={recruiterCell}
+            onHide={hide}
+          />
           <Unmatched list={pipeline.unmatchedDqp.filter((e) => inRange(e.at))} what="DQP" onHide={hide} />
         </section>
       )}
@@ -510,34 +430,15 @@ export function PipelineApp() {
               Drivers with a note saying they were hired (or a status changed to Hired), matched by the driver&apos;s name.
             </span>
           </div>
-          <Table empty={!hired.length} emptyText="No drivers hired in this range.">
-            <thead>
-              <tr>
-                <th className={th}>Driver</th>
-                <th className={th}>Carrier</th>
-                <th className={th}>Recruiter</th>
-                <th className={th}>Submitted</th>
-                <th className={th}>DQP scheduled</th>
-                <th className={th}>Hired</th>
-                <th className={th}>Hire note</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--cpm-border)]">
-              {hired.map(({ d, x }) => (
-                <tr key={d.key}>
-                  <td className={`${td} font-semibold`}>{d.name}</td>
-                  <td className={td}>{d.carrier || "—"}</td>
-                  <td className={td}>{recruiterCell(d)}</td>
-                  <td className={`${td} whitespace-nowrap text-[var(--cpm-text-dim)]`}>{when(d.at)}</td>
-                  <td className={`${td} whitespace-nowrap text-[var(--cpm-text-dim)]`}>{d.dqp.length ? when(d.dqp[d.dqp.length - 1].at) : "—"}</td>
-                  <td className={`${td} whitespace-nowrap`}>{when(x.at)}</td>
-                  <td className={`${td} max-w-[420px] text-[var(--cpm-text-dim)]`}>
-                    <Expandable text={x.text} open={open === `w${d.key}`} onToggle={() => setOpen(open === `w${d.key}` ? null : `w${d.key}`)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <DriverTable
+            drivers={hired.map((r) => r.d)}
+            emptyText="No drivers hired in this range."
+            prefix="w"
+            open={open}
+            setOpen={setOpen}
+            recruiterCell={recruiterCell}
+            onHide={hide}
+          />
         </section>
       )}
 
@@ -549,32 +450,15 @@ export function PipelineApp() {
               Drivers who had a DQP scheduled and were then put on hold (like a Security Hold). A new DQP date moves them back; a DQ moves them to DQP → DQ&apos;d.
             </span>
           </div>
-          <Table empty={!onHold.length} emptyText="No drivers on hold in this range.">
-            <thead>
-              <tr>
-                <th className={th}>Driver</th>
-                <th className={th}>Carrier</th>
-                <th className={th}>Recruiter</th>
-                <th className={th}>DQP scheduled</th>
-                <th className={th}>On hold</th>
-                <th className={th}>Hold note</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--cpm-border)]">
-              {onHold.map(({ d, x }) => (
-                <tr key={d.key}>
-                  <td className={`${td} font-semibold`}>{d.name}</td>
-                  <td className={td}>{d.carrier || "—"}</td>
-                  <td className={td}>{recruiterCell(d)}</td>
-                  <td className={`${td} whitespace-nowrap text-[var(--cpm-text-dim)]`}>{when(d.dqp[d.dqp.length - 1].at)}</td>
-                  <td className={`${td} whitespace-nowrap`}>{when(x.at)}</td>
-                  <td className={`${td} max-w-[420px] text-[var(--cpm-text-dim)]`}>
-                    <Expandable text={x.text} open={open === `h${d.key}`} onToggle={() => setOpen(open === `h${d.key}` ? null : `h${d.key}`)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <DriverTable
+            drivers={onHold.map((r) => r.d)}
+            emptyText="No drivers on hold in this range."
+            prefix="h"
+            open={open}
+            setOpen={setOpen}
+            recruiterCell={recruiterCell}
+            onHide={hide}
+          />
         </section>
       )}
 
@@ -586,32 +470,15 @@ export function PipelineApp() {
               Drivers who had a DQP scheduled and were then DQ&apos;d (a note saying DQ&apos;d or that the carrier declined to move forward, or a status changed to Denied). A note saying &quot;disregard&quot; or &quot;sent in error&quot; cancels the note before it.
             </span>
           </div>
-          <Table empty={!dqpDq.length} emptyText="No drivers DQ'd after a DQP in this range.">
-            <thead>
-              <tr>
-                <th className={th}>Driver</th>
-                <th className={th}>Carrier</th>
-                <th className={th}>Recruiter</th>
-                <th className={th}>DQP scheduled</th>
-                <th className={th}>DQ&apos;d</th>
-                <th className={th}>DQ note</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--cpm-border)]">
-              {dqpDq.map(({ d, x }) => (
-                <tr key={d.key}>
-                  <td className={`${td} font-semibold`}>{d.name}</td>
-                  <td className={td}>{d.carrier || "—"}</td>
-                  <td className={td}>{recruiterCell(d)}</td>
-                  <td className={`${td} whitespace-nowrap text-[var(--cpm-text-dim)]`}>{when(d.dqp[0].at)}</td>
-                  <td className={`${td} whitespace-nowrap`}>{when(x.at)}</td>
-                  <td className={`${td} max-w-[420px] text-[var(--cpm-text-dim)]`}>
-                    <Expandable text={x.text} open={open === `q${d.key}`} onToggle={() => setOpen(open === `q${d.key}` ? null : `q${d.key}`)} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </Table>
+          <DriverTable
+            drivers={dqpDq.map((r) => r.d)}
+            emptyText="No drivers DQ'd after a DQP in this range."
+            prefix="q"
+            open={open}
+            setOpen={setOpen}
+            recruiterCell={recruiterCell}
+            onHide={hide}
+          />
         </section>
       )}
 
@@ -656,15 +523,6 @@ function StatusPill({ d }: { d: PipelineDriver }) {
   );
 }
 
-function Expandable({ text, open, onToggle }: { text: string; open: boolean; onToggle: () => void }) {
-  if (!text) return <>—</>;
-  const long = text.length > 140;
-  return (
-    <span className={long ? "cursor-pointer" : ""} onClick={long ? onToggle : undefined} title={long && !open ? "Click to read all" : undefined}>
-      <span className="whitespace-pre-line">{open || !long ? text : `${text.slice(0, 140)}…`}</span>
-    </span>
-  );
-}
 
 function Unmatched({ list, what, onHide }: { list: PipelineEvent[]; what: string; onHide: (id: string, what: string) => void }) {
   if (!list.length) return null;
@@ -823,5 +681,96 @@ function SetupPanel({ onClose }: { onClose?: () => void }) {
         </li>
       </ol>
     </section>
+  );
+}
+
+// The drivers of a tab with the Submissions columns; click a row for the whole
+// conversation: the recruiter message, then every note in order.
+function DriverTable({
+  drivers,
+  emptyText,
+  prefix,
+  open,
+  setOpen,
+  recruiterCell,
+  onHide,
+}: {
+  drivers: PipelineDriver[];
+  emptyText: string;
+  prefix: string;
+  open: string | null;
+  setOpen: (key: string | null) => void;
+  recruiterCell: (d: PipelineDriver) => React.ReactNode;
+  onHide: (id: string, what: string) => void;
+}) {
+  return (
+    <Table empty={!drivers.length} emptyText={emptyText}>
+      <thead>
+        <tr>
+          <th className={th}>Submitted</th>
+          <th className={th}>Driver</th>
+          <th className={th}>Carrier</th>
+          <th className={th}>Recruiter</th>
+          <th className={th}>Status</th>
+          <th className={th}>Recruiter message</th>
+          <th className={th} />
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-[var(--cpm-border)]">
+        {drivers.map((d) => {
+          const notes = [...d.followups, ...d.dqp, ...d.dq, ...d.hold, ...d.hired].sort((x, y) => x.at.localeCompare(y.at));
+          const isOpen = open === `${prefix}${d.key}`;
+          return (
+            <Fragment key={d.key}>
+              <tr className="cursor-pointer hover:bg-[var(--cpm-panel-alt)]" onClick={() => setOpen(isOpen ? null : `${prefix}${d.key}`)}>
+                <td className={`${td} whitespace-nowrap text-[var(--cpm-text-dim)]`}>{when(d.at)}</td>
+                <td className={`${td} font-semibold`}>{d.name}</td>
+                <td className={td}>{d.carrier || "—"}</td>
+                <td className={td}>{recruiterCell(d)}</td>
+                <td className={`${td} whitespace-nowrap`}>
+                  <StatusPill d={d} />
+                </td>
+                <td className={`${td} max-w-[420px] text-[var(--cpm-text-dim)]`}>
+                  <span className="line-clamp-2">{d.message || "—"}</span>
+                </td>
+                <td className={td}>
+                  <button
+                    type="button"
+                    className="text-[var(--cpm-text-faint)] hover:text-[#ff9a9d]"
+                    title="Remove (wrong or duplicate email)"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onHide(d.id, d.name);
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </td>
+              </tr>
+              {isOpen && (
+                <tr className="bg-[var(--cpm-panel-alt)]">
+                  <td colSpan={7} className="px-4 py-2">
+                    <ol className="flex flex-col gap-1.5">
+                      <li className="text-[12px] text-[var(--cpm-text-dim)] whitespace-pre-line">
+                        <b className="text-[var(--cpm-text)]">Submitted {when(d.at)}</b> · {d.emailRecruiter || "Recruiter"}: {d.message || "—"}
+                      </li>
+                      {notes.map((f, i) => (
+                        <li key={f.id} className="text-[12px] text-[var(--cpm-text-dim)]">
+                          <b className="text-[var(--cpm-text)]">
+                            {i + 1}. {when(f.at)}
+                          </b>{" "}
+                          · {f.text}
+                        </li>
+                      ))}
+                      {!notes.length && <li className="text-[12px] text-[var(--cpm-text-faint)]">No follow-ups yet.</li>}
+                    </ol>
+                  </td>
+                </tr>
+              )}
+            </Fragment>
+          );
+        })}
+      </tbody>
+    </Table>
   );
 }

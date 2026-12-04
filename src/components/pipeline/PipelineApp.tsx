@@ -6,7 +6,7 @@ import { useCarrierMap } from "@/lib/carrier-map-context";
 import { usePipeline } from "@/lib/hooks/usePipeline";
 import { PipelineGrid } from "./PipelineGrid";
 import { useCloud } from "@/lib/hooks/useLocalStorage";
-import { FOLLOW_STEPS, PIPELINE_INBOX_KEY, PIPELINE_SENDER, dayOf, dqAfterDqp, driverStep, type FollowStep, holdAfterDqp, todayDay, type PipelineDriver, type PipelineEvent } from "@/lib/pipeline";
+import { FOLLOW_STEPS, PIPELINE_INBOX_KEY, PIPELINE_SENDER, dayOf, dqAfterDqp, dqpShow, driverStep, type FollowStep, holdAfterDqp, todayDay, type PipelineDriver, type PipelineEvent } from "@/lib/pipeline";
 import { PIPELINE_SCRIPT } from "@/lib/pipeline-script";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 
@@ -413,6 +413,7 @@ export function PipelineApp() {
             drivers={dqp}
             emptyText="No DQP schedules in this range."
             prefix="d"
+            showCol
             open={open}
             setOpen={setOpen}
             recruiterCell={recruiterCell}
@@ -434,6 +435,7 @@ export function PipelineApp() {
             drivers={hired.map((r) => r.d)}
             emptyText="No drivers hired in this range."
             prefix="w"
+            showCol
             open={open}
             setOpen={setOpen}
             recruiterCell={recruiterCell}
@@ -454,6 +456,7 @@ export function PipelineApp() {
             drivers={onHold.map((r) => r.d)}
             emptyText="No drivers on hold in this range."
             prefix="h"
+            showCol
             open={open}
             setOpen={setOpen}
             recruiterCell={recruiterCell}
@@ -474,6 +477,7 @@ export function PipelineApp() {
             drivers={dqpDq.map((r) => r.d)}
             emptyText="No drivers DQ'd after a DQP in this range."
             prefix="q"
+            showCol
             open={open}
             setOpen={setOpen}
             recruiterCell={recruiterCell}
@@ -511,6 +515,18 @@ function Table({ empty, emptyText, children }: { empty: boolean; emptyText: stri
     <div className="overflow-x-auto">
       <table className="w-full border-collapse">{children}</table>
     </div>
+  );
+}
+
+// Showed up / No show at the DQP, from the notes; "—" while no note says yet
+function ShowPill({ d }: { d: PipelineDriver }) {
+  const s = dqpShow(d);
+  if (!s) return <span className="text-[11px] text-[var(--cpm-text-faint)]">—</span>;
+  const [text, color] = s.show ? ["Showed", "#22c55e"] : ["No show", "#ff6b6e"];
+  return (
+    <span className="text-[10.5px] font-semibold px-2 py-px rounded-full border" style={{ color, borderColor: color, background: `${color}1f` }} title={`${when(s.touch.at)} · ${s.touch.text}`}>
+      {text}
+    </span>
   );
 }
 
@@ -694,6 +710,7 @@ function DriverTable({
   setOpen,
   recruiterCell,
   onHide,
+  showCol = false,
 }: {
   drivers: PipelineDriver[];
   emptyText: string;
@@ -702,7 +719,9 @@ function DriverTable({
   setOpen: (key: string | null) => void;
   recruiterCell: (d: PipelineDriver) => React.ReactNode;
   onHide: (id: string, what: string) => void;
+  showCol?: boolean; // did the driver show up to their DQP
 }) {
+  const cols = showCol ? 8 : 7;
   return (
     <Table empty={!drivers.length} emptyText={emptyText}>
       <thead>
@@ -712,6 +731,7 @@ function DriverTable({
           <th className={th}>Carrier</th>
           <th className={th}>Recruiter</th>
           <th className={th}>Status</th>
+          {showCol && <th className={th}>Show</th>}
           <th className={th}>Recruiter message</th>
           <th className={th} />
         </tr>
@@ -730,6 +750,11 @@ function DriverTable({
                 <td className={`${td} whitespace-nowrap`}>
                   <StatusPill d={d} />
                 </td>
+                {showCol && (
+                  <td className={`${td} whitespace-nowrap`}>
+                    <ShowPill d={d} />
+                  </td>
+                )}
                 <td className={`${td} max-w-[420px] text-[var(--cpm-text-dim)]`}>
                   <span className="line-clamp-2">{d.message || "—"}</span>
                 </td>
@@ -749,7 +774,7 @@ function DriverTable({
               </tr>
               {isOpen && (
                 <tr className="bg-[var(--cpm-panel-alt)]">
-                  <td colSpan={7} className="px-4 py-2">
+                  <td colSpan={cols} className="px-4 py-2">
                     <ol className="flex flex-col gap-1.5">
                       <li className="text-[12px] text-[var(--cpm-text-dim)] whitespace-pre-line">
                         <b className="text-[var(--cpm-text)]">Submitted {when(d.at)}</b> · {d.emailRecruiter || "Recruiter"}: {d.message || "—"}

@@ -284,6 +284,7 @@ export function PipelineApp() {
             drivers={subs}
             emptyText="No submissions in this range."
             prefix="s"
+            showCol
             open={open}
             setOpen={setOpen}
             recruiterCell={recruiterCell}

@@ -89,7 +89,11 @@ export function rosterName(emailName: string | undefined, roster: string[], alia
 // "Status changed from Pending to Hired"
 const HIRED_NOTE = /has been hired|\bwas hired\b|\bgot hired\b|\bset to invoice\b|status changed from [\w ]+? to hired\b/i;
 const HOLD_NOTE = /\bsecurity hold\b|\b(?:is|was|been|placed|put|now) (?:on|under) (?:a )?hold\b/i;
-const DQ_NOTE = /\bDQ(?:['’]?e?d)?\b|\bBQA\b|\bdisqualif|status changed from [\w ]+? to denied\b/i;
+// "Unfortunately Swift has declined to move forward with this application"
+const DQ_NOTE =
+  /\bDQ(?:['’]?e?d)?\b|\bBQA\b|\bdisqualif|status changed from [\w ]+? to denied\b|\b(?:has|have) declined to (?:move|proceed) forward\b|\b(?:will not|won['’]?t|unable to|not able to) (?:be )?(?:move|moving|proceed|proceeding) forward with (?:this|the|your|his|her) (?:application|driver|candidate)\b/i;
+// "Please disregard this was sent in error": the note just before it doesn't count
+const DISREGARD_NOTE = /\bdisregard\b|\bsent in error\b|\bsent by mistake\b|\bwrong driver\b/i;
 const DQP_NOTE =
   /\bscheduled (?:a |the )?DQP\b|\bscheduled (?:for (?:a |the |his |her )?)?(?:DQP|in[- ]person|orientation)\b|\bDQP (?:is |was |has been |date )?scheduled\b|\bscheduled for (?:mon|tue|wed|thu|fri|sat|sun|\d)/i;
 export function noteKind(text: string): "hired" | "dq" | "hold" | "dqp" | "followup" {
@@ -224,16 +228,29 @@ export function buildPipeline(inbox: PipelineInbox, settings: PipelineSettings, 
   };
   const unmatchedFollowups: PipelineEvent[] = [];
   const unmatchedDqp: PipelineEvent[] = [];
+  const lastNote = new Map<PipelineDriver, { list: Touch[]; touch: Touch }>();
   for (const e of events) {
     if (e.type === "submission") continue;
     const d = match(e);
     const touch = { id: e.id, at: e.at, text: maskPrivate(e.message || e.subject || "") };
+    // a note taken back: the one before it stays in the history as a plain follow-up
+    if (d && DISREGARD_NOTE.test(e.message || "")) {
+      const last = lastNote.get(d);
+      if (last && last.list !== d.followups) {
+        last.list.splice(last.list.indexOf(last.touch), 1);
+        d.followups.push(last.touch);
+        d.followups.sort((a, b) => a.at.localeCompare(b.at));
+      }
+      lastNote.delete(d);
+    }
     const kind = noteKind(e.message || "");
-    if (kind === "dqp") (d ? d.dqp.push(touch) : unmatchedDqp.push(e));
-    else if (kind === "dq" && d) d.dq.push(touch);
-    else if (kind === "hold" && d) d.hold.push(touch);
-    else if (kind === "hired" && d) d.hired.push(touch);
-    else (d ? d.followups.push(touch) : unmatchedFollowups.push(e));
+    if (!d) {
+      (kind === "dqp" ? unmatchedDqp : unmatchedFollowups).push(e);
+      continue;
+    }
+    const list = kind === "dqp" ? d.dqp : kind === "dq" ? d.dq : kind === "hold" ? d.hold : kind === "hired" ? d.hired : d.followups;
+    list.push(touch);
+    lastNote.set(d, { list, touch });
   }
   const emailRecruiters = [...counts.entries()]
     .map(([name, count]) => ({ name, count, roster: rosterName(name, roster, settings.aliases) }))

@@ -583,7 +583,7 @@ export function PipelineApp() {
           <div className="px-4 py-2.5 border-b border-[var(--cpm-border)] flex items-center gap-3 flex-wrap">
             <h3 className="text-[14px] font-bold text-[var(--cpm-text)]">DQP → DQ&apos;d · {dqpDq.length}</h3>
             <span className="text-[11.5px] text-[var(--cpm-text-faint)]">
-              Drivers who had a DQP scheduled and were then DQ&apos;d (a note saying DQ&apos;d, or a status changed to Denied).
+              Drivers who had a DQP scheduled and were then DQ&apos;d (a note saying DQ&apos;d or that the carrier declined to move forward, or a status changed to Denied). A note saying &quot;disregard&quot; or &quot;sent in error&quot; cancels the note before it.
             </span>
           </div>
           <Table empty={!dqpDq.length} emptyText="No drivers DQ'd after a DQP in this range.">

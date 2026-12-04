@@ -95,7 +95,7 @@ const DQ_NOTE =
 // "Please disregard this was sent in error": the note just before it doesn't count
 const DISREGARD_NOTE = /\bdisregard\b|\bsent in error\b|\bsent by mistake\b|\bwrong driver\b/i;
 const DQP_NOTE =
-  /\bscheduled (?:a |the )?DQP\b|\bscheduled (?:for (?:a |the |his |her )?)?(?:DQP|in[- ]person|orientation)\b|\bDQP (?:is |was |has been |date )?scheduled\b|\bscheduled for (?:mon|tue|wed|thu|fri|sat|sun|\d)/i;
+  /\bscheduled (?:a |the )?DQP\b|\bscheduled (?:for (?:a |the |his |her )?)?(?:DQP|in[- ]person|orientation)\b|\bDQP (?:is |was |has been |date )?scheduled\b|\bscheduled for (?:mon|tue|wed|thu|fri|sat|sun|\d)|\b(?:driver|he|she|they) (?:is|was|has been|have been|are|were) scheduled\b(?! (?:for |to )?(?:a |the )?(?:call|phone|interview|drug|test|physical))|\bscheduled (?:on )?\d{1,2}\/\d{1,2}\b|\b(?:confirmed|scheduled|booked) for (?:the )?(?:ORT|DQP|orientation)\b/i;
 export function noteKind(text: string): "hired" | "dq" | "hold" | "dqp" | "followup" {
   if (HIRED_NOTE.test(text)) return "hired";
   if (DQ_NOTE.test(text)) return "dq";

@@ -291,8 +291,8 @@ const SHOW_NOTE =
   /\bshowed(?: up)?\b|\b(?:arrived|checked in) (?:at|for|to) (?:the )?(?:DQP|orientation)\b|\b(?:is|was) (?:at|in) (?:the )?(?:DQP|orientation)\b|\b(?:completed|passed|finished|attended) (?:the |his |her |their )?(?:DQP|orientation)\b|\bin orientation\b/i;
 
 // Did the driver show up to their DQP? The newest note since the latest DQP
-// was scheduled that says so (a DQP booked again after a no-show starts over);
-// a hired driver showed up. Null when nothing says yet.
+// was scheduled that says so (a DQP booked again after a no-show starts over).
+// Null when nothing says yet; a hire shows under Status, not here.
 export function dqpShow(d: PipelineDriver): { show: boolean; touch: Touch } | null {
   const from = d.dqp.at(-1)?.at ?? d.at;
   const notes = [...d.followups, ...d.dqp, ...d.dq, ...d.hold, ...d.hired].filter((x) => x.at >= from).sort((a, b) => b.at.localeCompare(a.at));
@@ -300,7 +300,7 @@ export function dqpShow(d: PipelineDriver): { show: boolean; touch: Touch } | nu
     if (NO_SHOW_NOTE.test(x.text)) return { show: false, touch: x };
     if (SHOW_NOTE.test(x.text)) return { show: true, touch: x };
   }
-  return d.hired.length ? { show: true, touch: d.hired[0] } : null;
+  return null;
 }
 
 // Submissions per roster recruiter per day of the month, for the Daily Tracker.

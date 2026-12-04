@@ -37,6 +37,7 @@ import {
 } from "@/lib/tracker";
 import { HireNotesBox, noteMissing, notesTitle } from "./HireNotes";
 import { SubNotesBox, subNoteMissing, subsTitle, type EmailSub } from "./SubNotes";
+import { AttNoteBox, NEEDS_REASON } from "./AttNote";
 
 const DEFAULT_ROW_COLOR = "#475569";
 const FORMER_ROW_COLOR = "#e5484d";
@@ -184,13 +185,30 @@ export function TrackerApp() {
     [data.months]
   );
 
+  // a reason stays while the day is Late, Absent or Off
   const setAtt = (name: string, day: number, a: Attendance | undefined) =>
     updateRow(name, (r) => {
       const att = { ...(r.att || {}) };
       if (a) att[day] = a;
       else delete att[day];
-      return { ...r, att };
+      if (a && NEEDS_REASON.includes(a)) return { ...r, att };
+      const attNotes = { ...(r.attNotes || {}) };
+      delete attNotes[day];
+      return { ...r, att, attNotes };
     });
+  const setAttNote = (name: string, day: number, note: string) =>
+    updateRow(name, (r) => {
+      const attNotes = { ...(r.attNotes || {}) };
+      if (note) attNotes[day] = note;
+      else delete attNotes[day];
+      return { ...r, attNotes };
+    });
+  const [attNoteAt, setAttNoteAt] = useState<{ name: string; day: number; x: number; y: number; below: boolean } | null>(null);
+  const openAttNote = (name: string, day: number, cell: HTMLElement) => {
+    const box = cell.getBoundingClientRect();
+    const below = box.bottom + 140 < window.innerHeight;
+    setAttNoteAt({ name, day, x: Math.max(8, Math.min(box.left, window.innerWidth - 350)), y: below ? box.bottom + 4 : box.top - 4, below });
+  };
 
   // Enter / arrow keys move between cells like a spreadsheet.
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -649,8 +667,16 @@ Click to see or add drivers`}
                               const n = ATTENDANCE_CYCLE.length;
                               setAtt(name, d, ATTENDANCE_CYCLE[(at + dir + n) % n]);
                             };
+                            const why = !!a && NEEDS_REASON.includes(a);
+                            const note = r?.attNotes?.[d] ?? "";
+                            // a Sunday or holiday off needs no reason
+                            const missing = why && !note.trim() && !(a === "O" && dayOff(ym, d));
                             return (
-                              <td key={d} className={dayClass(d)} title={dayOff(ym, d) ?? undefined}>
+                              <td
+                                key={d}
+                                className={[dayClass(d), why && "noteCell", why && note.trim() && "hasNote", missing && "missing"].filter(Boolean).join(" ") || undefined}
+                                title={dayOff(ym, d) ?? undefined}
+                              >
                                 <button
                                   type="button"
                                   className={`attCell${a ? " a" + a : ""}${auto ? " auto" : ""}`}
@@ -662,11 +688,21 @@ Click to see or add drivers`}
                                   title={
                                     auto
                                       ? `${name}, ${dayLabel(ym, d)}: Present (made a submission) — click to change`
-                                      : `${name}, ${dayLabel(ym, d)}: ${a ? ATTENDANCE_LABEL[a] : "not marked"} — click to change, right-click to clear`
+                                      : `${name}, ${dayLabel(ym, d)}: ${a ? ATTENDANCE_LABEL[a] : "not marked"}${note.trim() ? ` — ${note.trim()}` : ""} — click to change, right-click to clear`
                                   }
                                 >
                                   {a ?? ""}
                                 </button>
+                                {why && (
+                                  <button
+                                    type="button"
+                                    className="noteBtn"
+                                    onClick={(e) => openAttNote(name, d, e.currentTarget.parentElement!)}
+                                    aria-label={`${name} ${dayLabel(ym, d)} reason`}
+                                  >
+                                    <StickyNote size={10} />
+                                  </button>
+                                )}
                               </td>
                             );
                           })}
@@ -704,6 +740,18 @@ Click to see or add drivers`}
           onClose={() => setNoteAt(null)}
         />
       )}
+      {attNoteAt && rows[attNoteAt.name]?.att?.[attNoteAt.day] && NEEDS_REASON.includes(rows[attNoteAt.name]!.att![attNoteAt.day]) && (
+        <AttNoteBox
+          recruiter={attNoteAt.name}
+          ym={ym}
+          day={attNoteAt.day}
+          mark={rows[attNoteAt.name]!.att![attNoteAt.day]}
+          note={rows[attNoteAt.name]?.attNotes?.[attNoteAt.day] ?? ""}
+          at={attNoteAt}
+          onChange={(note) => setAttNote(attNoteAt.name, attNoteAt.day, note)}
+          onClose={() => setAttNoteAt(null)}
+        />
+      )}
       {noteAt?.kind === "hire" && weeks[noteAt.week] && (
         <HireNotesBox
           recruiter={noteAt.name}
@@ -732,8 +780,9 @@ Click to see or add drivers`}
                 {a}
               </span>
             ))}{" "}
-            (Present, Late, Absent, Off). Shift-click goes back, right-click clears. Attendance % = (present + late) ÷ days
-            worked or missed.
+            (Present, Late, Absent, Off). Shift-click goes back, right-click clears. A blue P means present because that day has a
+            submission. On an L, A or O day, click the note in the cell&apos;s corner to write the reason (red corner = reason written,
+            yellow = reason missing). Attendance % = (present + late) ÷ days worked or missed.
           </>
         )}
       </div>

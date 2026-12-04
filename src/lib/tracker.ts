@@ -34,6 +34,7 @@ export interface TrackerRow {
   dqp?: number;
   atDqp?: number;
   att?: Record<string, Attendance>; // day of month -> attendance
+  attNotes?: Record<string, string>; // day of month -> why late / absent / off
   autoAtt?: number[]; // days marked present only because of a submission (worked out, never saved)
 }
 
@@ -249,6 +250,12 @@ export function exportTrackerToExcel(ym: string, recruiters: string[], rows: Rec
     return [name, ...days.map((d) => r?.att?.[d] ?? ""), c.P, c.L, c.A, c.O, c.rate];
   });
 
+  const reasonRows = attNames.flatMap((name) =>
+    days
+      .filter((d) => rows[name]?.att?.[d] && rows[name]?.att?.[d] !== "P")
+      .map((d) => [name, dayLabel(ym, d), ATTENDANCE_LABEL[rows[name]!.att![d]], rows[name]?.attNotes?.[d] ?? ""])
+  );
+
   const hireHead = ["Recruiter", "Driver", "Company", "Trainee / Exp", "Account", "State", "Hire date"];
   const hireRows = recruiters.flatMap((name) =>
     weeks.flatMap((w) => (rows[name]?.hireNotes?.[w.idx] ?? []).map((n) => [name, n.driver, n.company, n.kind ?? "", n.account ?? "", n.state ?? "", dayLabel(ym, n.day)]))
@@ -261,6 +268,9 @@ export function exportTrackerToExcel(ym: string, recruiters: string[], rows: Rec
   const ws2 = XLSX.utils.aoa_to_sheet([attHead, ...attRows]);
   ws2["!cols"] = [{ wch: 22 }];
   XLSX.utils.book_append_sheet(wb, ws2, "Attendance");
+  const ws4 = XLSX.utils.aoa_to_sheet([["Recruiter", "Day", "Attendance", "Reason"], ...reasonRows]);
+  ws4["!cols"] = [{ wch: 22 }, { wch: 10 }, { wch: 11 }, { wch: 50 }];
+  XLSX.utils.book_append_sheet(wb, ws4, "Attendance reasons");
   const ws3 = XLSX.utils.aoa_to_sheet([hireHead, ...hireRows]);
   ws3["!cols"] = [{ wch: 22 }, { wch: 26 }, { wch: 18 }, { wch: 13 }, { wch: 28 }, { wch: 14 }, { wch: 12 }];
   XLSX.utils.book_append_sheet(wb, ws3, "Hires");

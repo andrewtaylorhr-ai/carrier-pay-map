@@ -30,12 +30,12 @@ interface PerfNote {
   ym: string; // the month it was written about
   text: string;
 }
-interface PerformanceData {
+export interface PerformanceData {
   levels: Record<string, Record<string, Level>>; // month -> recruiter -> level set by hand
   notes: Record<string, PerfNote[]>; // recruiter -> notes, newest first
   management?: string[]; // on the roster but not recruiters; left out of the levels
 }
-const EMPTY: PerformanceData = { levels: {}, notes: {} };
+export const EMPTY_PERFORMANCE: PerformanceData = { levels: {}, notes: {} };
 
 const TEAM_LABEL: Record<RecruiterTeam, string> = { uzbek: "Uzbek", philippines: "Philippines" };
 const thisMonth = () => todayDay().slice(0, 7);
@@ -71,7 +71,7 @@ export function PerformanceApp() {
   const [tracker] = useLocalStorageState<TrackerData>("cdlPayMapTracker", EMPTY_TRACKER, {
     migrate: (raw) => toMondayWeeks(raw as TrackerData),
   });
-  const [perf, setPerf] = useLocalStorageState<PerformanceData>(PERFORMANCE_KEY, EMPTY);
+  const [perf, setPerf] = useLocalStorageState<PerformanceData>(PERFORMANCE_KEY, EMPTY_PERFORMANCE);
   const { pipeline, loadingEmails } = usePipeline();
   const cloud = useCloud();
   const signedIn = cloud.status === "ready" || cloud.status === "error";

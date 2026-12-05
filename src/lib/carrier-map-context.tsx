@@ -76,6 +76,8 @@ interface CarrierMapContextValue {
   // ticked accounts to `to` (or leaves them unassigned when `to` is null).
   // Plans, actuals and team stay with `from` so their history is kept.
   handOverRecruiter: (from: string, to: string | null) => void;
+  // moves everything kept under `from` to the name `to` (see renameRecruiter)
+  renameRecruiter: (from: string, to: string) => void;
   recruiterColor: (name: string) => string;
 
   // persisted: recruiter -> states assignments
@@ -439,6 +441,39 @@ export function CarrierMapProvider({ children }: { children: ReactNode }) {
     [setRecruiterAssignments, setRecruiterAccountsMap, setRecruiterStatus]
   );
 
+  // Renaming moves everything kept under the old name to the new one: place
+  // on the roster, states, accounts, plan, team, actuals, status and the
+  // training record. The Daily Tracker, Driver Pipeline and Performance data
+  // are moved by renameEverywhere (rename.ts) alongside this.
+  const renameRecruiter = useCallback(
+    (from: string, to: string) => {
+      const move = <V,>(prev: Record<string, V>): Record<string, V> =>
+        from in prev ? Object.fromEntries(Object.entries(prev).map(([k, v]) => [k === from ? to : k, v])) : prev;
+      setRecruiters((prev) => prev.map((r) => (r === from ? to : r)));
+      setTrainees(move);
+      setRecruiterAssignments((prev) =>
+        Object.fromEntries(Object.entries(prev).map(([state, arr]) => [state, [...new Set(arr.map((r) => (r === from ? to : r)))]]))
+      );
+      setRecruiterAccountsMap(move);
+      setRecruiterPlans(move);
+      setRecruiterTeams(move);
+      setRecruiterActuals(move);
+      setRecruiterStatusMap(move);
+      setRecruiterFilter((prev) => (prev === from ? to : prev));
+      setAssignModeRecruiter((prev) => (prev === from ? to : prev));
+    },
+    [
+      setRecruiters,
+      setTrainees,
+      setRecruiterAssignments,
+      setRecruiterAccountsMap,
+      setRecruiterPlans,
+      setRecruiterTeams,
+      setRecruiterActuals,
+      setRecruiterStatusMap,
+    ]
+  );
+
   const getMonthlyReport = useCallback(
     // Merge (not just fall back) against EMPTY_MONTHLY_REPORT: reports saved
     // to localStorage before a schema field was added (e.g. stateBreakdown/
@@ -547,6 +582,7 @@ export function CarrierMapProvider({ children }: { children: ReactNode }) {
     addRecruiter,
     removeRecruiter,
     handOverRecruiter,
+    renameRecruiter,
     recruiterColor,
     recruiterAssignments,
     toggleRecruiterOnState,

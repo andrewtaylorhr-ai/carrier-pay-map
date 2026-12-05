@@ -3,6 +3,12 @@
 import { useState } from "react";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import type { RecruiterTeam } from "@/lib/carriers/types";
+import { EMPTY_PERFORMANCE, PERFORMANCE_KEY, type PerformanceData } from "@/components/controller/PerformanceApp";
+import { useLocalStorageState } from "@/lib/hooks/useLocalStorage";
+import { usePipeline } from "@/lib/hooks/usePipeline";
+import { rosterName } from "@/lib/pipeline";
+import { renameInPerformance, renameInPipeline, renameInTracker } from "@/lib/rename";
+import { EMPTY_TRACKER, toMondayWeeks, type TrackerData } from "@/lib/tracker";
 import { HandOverDialog } from "./HandOverDialog";
 
 const TEAM_LABEL: Record<RecruiterTeam, string> = {
@@ -37,6 +43,7 @@ export function RecruiterManage() {
     recruiterColor,
     addRecruiter,
     removeRecruiter,
+    renameRecruiter,
     getRecruiterTeam,
     setRecruiterTeam,
     teamFilter,
@@ -55,8 +62,40 @@ export function RecruiterManage() {
   const [name, setName] = useState("");
   const [newTeam, setNewTeam] = useState<RecruiterTeam | "">("");
   const [err, setErr] = useState("");
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [newName, setNewName] = useState("");
+  const [renameErr, setRenameErr] = useState("");
+  const [, setTracker] = useLocalStorageState<TrackerData>("cdlPayMapTracker", EMPTY_TRACKER, {
+    migrate: (raw) => toMondayWeeks(raw as TrackerData),
+  });
+  const [, setPerf] = useLocalStorageState<PerformanceData>(PERFORMANCE_KEY, EMPTY_PERFORMANCE);
+  const { inbox, settings, setSettings } = usePipeline();
 
   if (!strategyMode) return null;
+
+  const startRename = (r: string) => {
+    setRenaming(r);
+    setNewName(r);
+    setRenameErr("");
+  };
+  // Everything under the old name moves to the new one, and the Driver
+  // Pipeline emails that still carry the old name keep counting for them.
+  const doRename = () => {
+    const from = renaming;
+    const to = newName.trim().replace(/\s+/g, " ");
+    if (!from) return;
+    if (!to || to === from) return setRenaming(null);
+    if (recruiters.some((x) => x !== from && x.toLowerCase() === to.toLowerCase())) return setRenameErr("Someone already has that name.");
+    if (Object.keys(trainees).some((x) => x !== from && x.toLowerCase() === to.toLowerCase())) return setRenameErr("A trainee already has that name.");
+    const emailNames = [...new Set(inbox.events.map((e) => e.recruiter).filter((n): n is string => !!n))].filter(
+      (n) => rosterName(n, recruiters, settings.aliases) === from
+    );
+    renameRecruiter(from, to);
+    setTracker((d) => renameInTracker(d, from, to));
+    setSettings((s) => renameInPipeline(s, from, to, emailNames));
+    setPerf((p) => renameInPerformance(p, from, to));
+    setRenaming(null);
+  };
 
   const doAdd = () => {
     const trimmed = name.trim();
@@ -140,9 +179,39 @@ export function RecruiterManage() {
                 className="w-2.5 h-2.5 rounded-full shrink-0 ring-1 ring-white/10"
                 style={{ background: recruiterColor(r) }}
               />
-              <span className="flex-1 min-w-0 truncate" title={r}>
-                {r}
-              </span>
+              {renaming === r ? (
+                <span className="flex-1 min-w-0 flex items-center gap-1">
+                  <input
+                    autoFocus
+                    value={newName}
+                    onChange={(e) => (setNewName(e.target.value), setRenameErr(""))}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") doRename();
+                      if (e.key === "Escape") setRenaming(null);
+                    }}
+                    aria-label={`New name for ${r}`}
+                    className="flex-1 min-w-0 h-6 px-1.5 rounded border border-[var(--cpm-accent)] bg-[var(--cpm-panel)] text-[12.5px] text-[var(--cpm-text)] outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={doRename}
+                    className="h-6 px-2 rounded text-[11px] font-semibold bg-[var(--cpm-accent)] text-[var(--cpm-accent-ink)] hover:bg-[var(--cpm-accent-strong)]"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRenaming(null)}
+                    className="h-6 px-1.5 rounded text-[11px] text-[var(--cpm-text-faint)] hover:text-[var(--cpm-text)]"
+                  >
+                    Cancel
+                  </button>
+                </span>
+              ) : (
+                <span className="flex-1 min-w-0 truncate" title={r}>
+                  {r}
+                </span>
+              )}
               {inactive && (
                 <span className="text-[10px] font-semibold uppercase tracking-wide text-[#ff9a9d]">Former</span>
               )}
@@ -159,7 +228,16 @@ export function RecruiterManage() {
               >
                 ✕
               </button>
+              {renaming === r && renameErr && <span className="w-full pl-[18px] text-[11px] text-[var(--cpm-red)]">{renameErr}</span>}
               <span className="w-full flex items-center gap-1.5 pl-[18px]">
+              <button
+                type="button"
+                title={`Change ${r}'s name everywhere`}
+                onClick={() => startRename(r)}
+                className="h-5 px-1.5 rounded border border-[var(--cpm-border)] text-[10.5px] text-[var(--cpm-text-faint)] hover:border-[var(--cpm-border-strong)] hover:text-[var(--cpm-text)] transition-colors"
+              >
+                Rename
+              </button>
               <button
                 type="button"
                 title={inactive ? `Mark ${r} active` : `Mark ${r} inactive (left/fired)`}

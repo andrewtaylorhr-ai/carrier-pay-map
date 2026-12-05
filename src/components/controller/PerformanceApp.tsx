@@ -225,7 +225,7 @@ export function PerformanceApp() {
                   const isOpen = open === r.name;
                   return (
                     <Fragment key={r.name}>
-                      <tr className="group border-t border-[var(--cpm-border)] align-middle">
+                      <tr className="border-t border-[var(--cpm-border)] align-middle">
                         <td className="px-4 py-2.5">
                           <button
                             type="button"
@@ -237,14 +237,6 @@ export function PerformanceApp() {
                           </button>
                           <div className="text-[11px] text-[var(--cpm-text-faint)] pl-[17px]">
                             {teamName(r.name)}
-                            <button
-                              type="button"
-                              className="ml-2 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--cpm-text)] hover:underline"
-                              onClick={() => setMgmt(r.name, true)}
-                              title="Management, not a recruiter: leave them out of the levels"
-                            >
-                              Move to management
-                            </button>
                           </div>
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{r.subs || "—"}</td>

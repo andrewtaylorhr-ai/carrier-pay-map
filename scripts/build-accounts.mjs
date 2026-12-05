@@ -15,6 +15,7 @@
 // Usage (defaults to the files in ~/Downloads):
 //   node scripts/build-accounts.mjs
 //   SWIFT_XLSX=... JBH_XLSX=... HUB_KMZ=... USX_KMZ=... node scripts/build-accounts.mjs
+//   ONLY=jbh node scripts/build-accounts.mjs   (rebuild one carrier, leave the rest)
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -30,7 +31,7 @@ const DL = path.join(process.env.USERPROFILE || process.env.HOME, "Downloads");
 
 const SRC = {
   swift: process.env.SWIFT_XLSX || path.join(DL, "Hiring Data Base (6).xlsx"),
-  jbh: process.env.JBH_XLSX || path.join(DL, "JBH Information 11022026.xlsx"),
+  jbh: process.env.JBH_XLSX || path.join(DL, "JBH Information 12042026 (1).xlsx"),
   hub: process.env.HUB_KMZ || path.join(DL, "Hub Group.kmz"),
   usx: process.env.USX_KMZ || path.join(DL, "2026 USX 3rd Party Hiring Map (1).kmz"),
 };
@@ -194,7 +195,7 @@ function buildSwift() {
 function jbhCat(name) {
   const l = name.toLowerCase();
   if (/semi[- ]local/.test(l)) return "Semi-Local";
-  if (/final mile/.test(l)) return "Final Mile";
+  if (/final mile|^(3rd party\s*-\s*)?fms\b/.test(l)) return "Final Mile";
   if (/\blocal\b|spotter/.test(l)) return "Local";
   if (/regional|\breg\b|reegioal/.test(l)) return "Regional";
   if (/\botr\b/.test(l)) return "OTR";
@@ -216,6 +217,8 @@ function buildJbh() {
     const name = clean(raw.replace(/^3rd party only\s*-\s*/i, "").replace(/-\s*\d{4,6}\s*$/, ""));
     const states = new Set(String(r[3]).split(",").map(toState).filter(Boolean));
     if (!states.size && stateFromName(name)) states.add(stateFromName(name));
+    // no state column and no state in the name
+    if (!states.size && /gordonsville/i.test(name)) states.add("Virginia");
     const yearly = Number(r[5]) || null;
     const weekly = yearly ? Math.round(yearly / 52) : null;
     const sobAmt = Number(r[7]) || null;
@@ -234,7 +237,8 @@ function buildJbh() {
         jobNo ? `Job #${jobNo}` : "",
         r[2] !== "" ? `${r[2]} drivers needed` : "",
         clean(r[6]).toLowerCase() === "yes" ? "Interview needed" : "",
-        /^3rd party only/i.test(raw) ? "3rd party only" : "",
+        /bonus lane/i.test(clean(r[1])) ? "Bonus lane" : "",
+        /^3rd party\b/i.test(raw) ? "3rd party only" : "",
       ]
         .filter(Boolean)
         .join(" · "),
@@ -475,7 +479,8 @@ function buildUsx() {
 
 /* ---------- run ---------- */
 const builders = { swift: buildSwift, jbh: buildJbh, hub: buildHub, usx: buildUsx };
-for (const [id, build] of Object.entries(builders)) {
+const only = process.env.ONLY ? process.env.ONLY.split(",") : null;
+for (const [id, build] of Object.entries(builders).filter(([id]) => !only || only.includes(id))) {
   const accounts = build();
   const file = path.join(OUT_DIR, `accounts-${id}.json`);
   fs.writeFileSync(file, JSON.stringify(accounts, null, 1) + "\n");

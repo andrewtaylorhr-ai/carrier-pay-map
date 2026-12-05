@@ -85,12 +85,14 @@ export function PerformanceApp() {
 
   const report = useMemo(() => buildMonthReport(tracker, pipeline, ym), [tracker, pipeline, ym]);
 
-  // everyone on the roster, plus anyone else with numbers this month;
+  // the active recruiters on the roster only: someone removed or made inactive
+  // drops off even if the Daily Tracker still has a row for them this month;
   // the management team is kept apart
   const everyone = useMemo(() => {
     const byName = new Map(report.recruiters.map((r) => [r.name, r]));
-    const names = new Set([...recruiters.filter((n) => getRecruiterStatus(n) !== "inactive"), ...byName.keys()]);
-    return [...names].map((name) => byName.get(name) ?? { name, subs: 0, hires: 0, dqp: 0, atDqp: 0, present: 0, worked: 0 });
+    return recruiters
+      .filter((n) => getRecruiterStatus(n) !== "inactive")
+      .map((name) => byName.get(name) ?? { name, subs: 0, hires: 0, dqp: 0, atDqp: 0, present: 0, worked: 0 });
   }, [report, recruiters, getRecruiterStatus]);
   const mgmt = useMemo(
     () => new Set(perf.management ?? everyone.map((r) => r.name).filter((n) => MANAGEMENT.test(n.trim()))),

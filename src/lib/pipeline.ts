@@ -216,15 +216,27 @@ export function buildPipeline(inbox: PipelineInbox, settings: PipelineSettings, 
   }
   // longest names first, so "Mike Allen Jr" wins over "Mike Allen"
   const names = [...byName.keys()].sort((a, b) => b.length - a.length);
+  // "Swift" in a note's subject matches a "Swift Transportation" submission
+  const sameCarrier = (a: string, b: string) => {
+    const x = norm(a).split(" ")[0];
+    const y = norm(b).split(" ")[0];
+    return !!x && x === y;
+  };
+  // of a driver submitted more than once, the submission for the carrier the
+  // note names, else the latest one submitted before the note
+  const pickOf = (list: PipelineDriver[], e: PipelineEvent) => {
+    const own = e.carrier ? list.filter((d) => sameCarrier(d.carrier, e.carrier!)) : [];
+    const from = own.length ? own : list;
+    return [...from].reverse().find((d) => d.at <= e.at) ?? from[0];
+  };
   const match = (e: PipelineEvent) => {
     // the driver named in the subject, else any submitted name in the email
     const own = e.driver ? byName.get(norm(e.driver)) : undefined;
-    if (own) return [...own].reverse().find((d) => d.at <= e.at) ?? own[0];
+    if (own) return pickOf(own, e);
     const text = ` ${norm(`${e.subject ?? ""} ${e.driver ?? ""} ${e.message ?? ""}`)} `;
     const n = names.find((x) => text.includes(` ${x} `));
     if (!n) return null;
-    const list = byName.get(n)!;
-    return [...list].reverse().find((d) => d.at <= e.at) ?? list[0];
+    return pickOf(byName.get(n)!, e);
   };
   const unmatchedFollowups: PipelineEvent[] = [];
   const unmatchedDqp: PipelineEvent[] = [];

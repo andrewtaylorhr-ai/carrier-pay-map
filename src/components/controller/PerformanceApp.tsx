@@ -4,7 +4,7 @@
 // Driver Pipeline emails, a suggested level from those numbers, the level the
 // manager sets, and dated notes per recruiter.
 import { Fragment, useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, StickyNote, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, StickyNote, Trash2, X } from "lucide-react";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 import { usePipeline } from "@/lib/hooks/usePipeline";
@@ -33,11 +33,15 @@ interface PerfNote {
 interface PerformanceData {
   levels: Record<string, Record<string, Level>>; // month -> recruiter -> level set by hand
   notes: Record<string, PerfNote[]>; // recruiter -> notes, newest first
+  management?: string[]; // on the roster but not recruiters; left out of the levels
 }
 const EMPTY: PerformanceData = { levels: {}, notes: {} };
 
 const TEAM_LABEL: Record<RecruiterTeam, string> = { uzbek: "Uzbek", philippines: "Philippines" };
 const thisMonth = () => todayDay().slice(0, 7);
+// Until the list is changed by hand, Andrew and Lewis are the management team.
+const MANAGEMENT = /^(andrew|lewis)\b/i;
+
 const shortDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 // Hires count most, then drivers who got to their DQP, DQPs booked and submissions.
@@ -77,15 +81,24 @@ export function PerformanceApp() {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [showMgmt, setShowMgmt] = useState(false);
 
   const report = useMemo(() => buildMonthReport(tracker, pipeline, ym), [tracker, pipeline, ym]);
 
-  // everyone on the roster, plus anyone else with numbers this month
-  const rows = useMemo(() => {
+  // everyone on the roster, plus anyone else with numbers this month;
+  // the management team is kept apart
+  const everyone = useMemo(() => {
     const byName = new Map(report.recruiters.map((r) => [r.name, r]));
     const names = new Set([...recruiters.filter((n) => getRecruiterStatus(n) !== "inactive"), ...byName.keys()]);
     return [...names].map((name) => byName.get(name) ?? { name, subs: 0, hires: 0, dqp: 0, atDqp: 0, present: 0, worked: 0 });
   }, [report, recruiters, getRecruiterStatus]);
+  const mgmt = useMemo(
+    () => new Set(perf.management ?? everyone.map((r) => r.name).filter((n) => MANAGEMENT.test(n.trim()))),
+    [perf.management, everyone]
+  );
+  const rows = useMemo(() => everyone.filter((r) => !mgmt.has(r.name)), [everyone, mgmt]);
+  const setMgmt = (name: string, on: boolean) =>
+    setPerf((p) => ({ ...p, management: on ? [...new Set([...mgmt, name])] : [...mgmt].filter((n) => n !== name) }));
   const suggested = useMemo(() => suggest(rows), [rows]);
   const set = perf.levels[ym] ?? {};
   const levelOf = (n: string) => set[n] ?? suggested[n] ?? "low";
@@ -159,7 +172,24 @@ export function PerformanceApp() {
             ))}
           </div>
           <input className={`${input} ml-auto w-[160px]`} placeholder="Search name" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <button type="button" className={btnGhost} onClick={() => setShowMgmt(!showMgmt)} aria-expanded={showMgmt}>
+            Management team {mgmt.size}
+          </button>
         </div>
+        {showMgmt && (
+          <div className="px-4 py-2.5 border-b border-[var(--cpm-border)] flex items-center gap-2 flex-wrap text-[12px] text-[var(--cpm-text-dim)]">
+            <span className="text-[var(--cpm-text-faint)]">Not recruiters, so not ranked:</span>
+            {[...mgmt].sort().map((n) => (
+              <span key={n} className="inline-flex items-center gap-1 h-7 pl-2.5 pr-1 rounded-full border border-[var(--cpm-border-strong)] text-[var(--cpm-text)]">
+                {n}
+                <button type="button" className="iconBtn !p-0.5" onClick={() => setMgmt(n, false)} aria-label={`Rank ${n} as a recruiter`} title="Rank as a recruiter">
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+            {!mgmt.size && <span>nobody</span>}
+          </div>
+        )}
         <div className="px-4 py-2 text-[11.5px] text-[var(--cpm-text-faint)] border-b border-[var(--cpm-border)]">
           Numbers come from the Daily Tracker and the Driver Pipeline emails. Suggested level: the team ranked by hires (most), then drivers at their DQP, DQPs
           booked and submissions, split into four. Pick a level to set it yourself for this month; click a name for notes.
@@ -193,7 +223,7 @@ export function PerformanceApp() {
                   const isOpen = open === r.name;
                   return (
                     <Fragment key={r.name}>
-                      <tr className="border-t border-[var(--cpm-border)] align-middle">
+                      <tr className="group border-t border-[var(--cpm-border)] align-middle">
                         <td className="px-4 py-2.5">
                           <button
                             type="button"
@@ -203,7 +233,17 @@ export function PerformanceApp() {
                           >
                             <ChevronDown size={13} className={isOpen ? "" : "-rotate-90"} /> {r.name}
                           </button>
-                          <div className="text-[11px] text-[var(--cpm-text-faint)] pl-[17px]">{teamName(r.name)}</div>
+                          <div className="text-[11px] text-[var(--cpm-text-faint)] pl-[17px]">
+                            {teamName(r.name)}
+                            <button
+                              type="button"
+                              className="ml-2 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--cpm-text)] hover:underline"
+                              onClick={() => setMgmt(r.name, true)}
+                              title="Management, not a recruiter: leave them out of the levels"
+                            >
+                              Move to management
+                            </button>
+                          </div>
                         </td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{r.subs || "—"}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums">{r.dqp || "—"}</td>

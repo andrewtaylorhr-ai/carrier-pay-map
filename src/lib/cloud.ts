@@ -30,6 +30,7 @@ export const SHARED_KEYS = new Set([
   "cdlPayMapCarrierActivity",
   "cdlPayMapTracker",
   "cdlPayMapTrainees",
+  "cdlPayMapPerformance",
   "cpm_agencies",
   "cpm_carrierRules",
   "cpm_trainingSettings",

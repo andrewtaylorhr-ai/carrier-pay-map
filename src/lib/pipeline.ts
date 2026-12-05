@@ -270,11 +270,18 @@ export function buildPipeline(inbox: PipelineInbox, settings: PipelineSettings, 
   return { drivers: drivers.reverse(), unmatchedFollowups: unmatchedFollowups.reverse(), unmatchedDqp: unmatchedDqp.reverse(), emailRecruiters };
 }
 
-// Where a driver stands: the step of their newest follow-up that says one
-// ("thank you" and "ty" notes are skipped), else "other".
+// Every note about a driver (follow-ups, DQP, DQ, hold and hired), oldest first
+export function allNotes(d: PipelineDriver): Touch[] {
+  return [...d.followups, ...d.dqp, ...d.dq, ...d.hold, ...d.hired].sort((a, b) => a.at.localeCompare(b.at));
+}
+
+// Where a driver stands: the step of their newest note that says one ("thank
+// you" and "ty" notes are skipped; a DQ note is Declined / NQ), else "other".
 export function driverStep(d: PipelineDriver): FollowStep {
-  for (let i = d.followups.length - 1; i >= 0; i--) {
-    const s = followStep(d.followups[i].text);
+  const notes = allNotes(d);
+  for (let i = notes.length - 1; i >= 0; i--) {
+    if (d.dq.includes(notes[i])) return "declined";
+    const s = followStep(notes[i].text);
     if (s !== "other") return s;
   }
   return "other";

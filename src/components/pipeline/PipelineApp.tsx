@@ -6,7 +6,7 @@ import { useCarrierMap } from "@/lib/carrier-map-context";
 import { usePipeline } from "@/lib/hooks/usePipeline";
 import { PipelineGrid } from "./PipelineGrid";
 import { useCloud } from "@/lib/hooks/useLocalStorage";
-import { FOLLOW_STEPS, PIPELINE_INBOX_KEY, PIPELINE_SENDER, dayOf, dqAfterDqp, dqpShow, driverStep, type FollowStep, holdAfterDqp, todayDay, type PipelineDriver, type PipelineEvent } from "@/lib/pipeline";
+import { FOLLOW_STEPS, PIPELINE_INBOX_KEY, PIPELINE_SENDER, allNotes, dayOf, dqAfterDqp, dqpShow, driverStep, type FollowStep, holdAfterDqp, todayDay, type PipelineDriver, type PipelineEvent } from "@/lib/pipeline";
 import { PIPELINE_SCRIPT } from "@/lib/pipeline-script";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 
@@ -90,10 +90,12 @@ export function PipelineApp() {
 
   const people = pipeline.drivers.filter(pick);
   const subs = people.filter((d) => inRange(d.at));
-  const lastFollow = (d: PipelineDriver) => d.followups.at(-1)?.at ?? "";
+  // the Follow-ups list shows every note, the DQ, hold, hired and DQP ones too
+  const notesOf = new Map(people.map((d) => [d.key, allNotes(d)]));
+  const lastFollow = (d: PipelineDriver) => notesOf.get(d.key)!.at(-1)?.at ?? "";
   const follow = noFollowUp
-    ? people.filter((d) => !d.followups.length && !d.dqp.length && !d.dq.length && !d.hold.length && !d.hired.length && inRange(d.at))
-    : people.filter((d) => d.followups.some((f) => inRange(f.at))).sort((a, b) => lastFollow(b).localeCompare(lastFollow(a)));
+    ? people.filter((d) => !notesOf.get(d.key)!.length && inRange(d.at))
+    : people.filter((d) => notesOf.get(d.key)!.some((f) => inRange(f.at))).sort((a, b) => lastFollow(b).localeCompare(lastFollow(a)));
   // one tab per step on the Follow-ups list, by each driver's newest step
   const stepOf = new Map(follow.map((d) => [d.key, driverStep(d)]));
   const stepCount = (k: FollowStep) => follow.filter((d) => stepOf.get(d.key) === k).length;
@@ -353,7 +355,8 @@ export function PipelineApp() {
             </thead>
             <tbody className="divide-y divide-[var(--cpm-border)]">
               {followShown.map((d) => {
-                const last = d.followups.at(-1);
+                const notes = notesOf.get(d.key)!;
+                const last = notes.at(-1);
                 const idle = daysBetween(dayOf(last?.at ?? d.at), today);
                 const isOpen = open === `f${d.key}`;
                 const st = FOLLOW_STEPS.find((s) => s.key === stepOf.get(d.key));
@@ -369,11 +372,11 @@ export function PipelineApp() {
                             {st.label}
                           </span>
                         ) : (
-                          <span className="text-[var(--cpm-text-faint)]">{d.followups.length ? "Other" : "—"}</span>
+                          <span className="text-[var(--cpm-text-faint)]">{notes.length ? "Other" : "—"}</span>
                         )}
                       </td>
                       <td className={`${td} whitespace-nowrap text-[var(--cpm-text-dim)]`}>{when(d.at)}</td>
-                      <td className={`${td} tabular-nums font-semibold`}>{d.followups.length}</td>
+                      <td className={`${td} tabular-nums font-semibold`}>{notes.length}</td>
                       <td className={`${td} whitespace-nowrap`}>
                         {last ? when(last.at) : <span className="text-[#ff9a9d]">none</span>}
                         <div className={`text-[11px] ${idle >= 3 ? "text-[#ff9a9d]" : "text-[var(--cpm-text-faint)]"}`}>{idle === 0 ? "today" : `${idle} day${idle === 1 ? "" : "s"} ago`}</div>
@@ -382,11 +385,11 @@ export function PipelineApp() {
                         <span className="line-clamp-2">{last?.text || "—"}</span>
                       </td>
                     </tr>
-                    {isOpen && d.followups.length > 0 && (
+                    {isOpen && notes.length > 0 && (
                       <tr className="bg-[var(--cpm-panel-alt)]">
                         <td colSpan={8} className="px-4 py-2">
                           <ol className="flex flex-col gap-1.5">
-                            {d.followups.map((f, i) => (
+                            {notes.map((f, i) => (
                               <li key={f.id} className="text-[12px] text-[var(--cpm-text-dim)]">
                                 <b className="text-[var(--cpm-text)]">
                                   {i + 1}. {when(f.at)}

@@ -92,13 +92,21 @@ const HOLD_NOTE = /\bsecurity hold\b|\b(?:is|was|been|placed|put|now) (?:on|unde
 // "Unfortunately Swift has declined to move forward with this application"
 const DQ_NOTE =
   /\bDQ(?:['’]?e?d)?\b|\bBQA\b|\bdisqualif|status changed from [\w ]+? to denied\b|\b(?:has|have) declined to (?:move|proceed) forward\b|\b(?:will not|won['’]?t|unable to|not able to) (?:be )?(?:move|moving|proceed|proceeding) forward with (?:this|the|your|his|her) (?:application|driver|candidate)\b/i;
+// The carrier turning a driver down in other words: "SWD NQ at this time",
+// "NQ-Corporate holistic pass", "This driver is not qualified", "Better
+// qualified applicants available", "Swift does not want to bring this driver
+// on", "Too much U/E" (unemployment: DQ for work history)
+const DQ_WH = /too much (?:u\s*\/\s*e|unemployment)|\bu\s*\/\s*e\b|\bDQ WH\b/i;
+const DQ_MORE =
+  /\bNQ\b|\bnot qualified\b|\bbetter qualified\b|\bholi?stic\b|(?:does not|doesn['’]?t|do not|don['’]?t) want to (?:bring|hire|onboard|move forward with (?:this|the|your) (?:driver|application|candidate))/i;
+const isDqNote = (text: string) => DQ_NOTE.test(text) || DQ_MORE.test(text) || DQ_WH.test(text);
 // "Please disregard this was sent in error": the note just before it doesn't count
 const DISREGARD_NOTE = /\bdisregard\b|\bsent in error\b|\bsent by mistake\b|\bwrong driver\b/i;
 const DQP_NOTE =
   /\bscheduled (?:a |the )?DQP\b|\bscheduled (?:for (?:a |the |his |her )?)?(?:DQP|in[- ]person|orientation)\b|\bDQP (?:is |was |has been |date )?scheduled\b|\bscheduled for (?:mon|tue|wed|thu|fri|sat|sun|\d)|\b(?:driver|he|she|they) (?:is|was|has been|have been|are|were) scheduled\b(?! (?:for |to )?(?:a |the )?(?:call|phone|interview|drug|test|physical))|\bscheduled (?:on )?\d{1,2}\/\d{1,2}\b|\b(?:confirmed|scheduled|booked) for (?:the )?(?:ORT|DQP|orientation)\b/i;
 export function noteKind(text: string): "hired" | "dq" | "hold" | "dqp" | "followup" {
   if (HIRED_NOTE.test(text)) return "hired";
-  if (DQ_NOTE.test(text)) return "dq";
+  if (isDqNote(text)) return "dq";
   if (HOLD_NOTE.test(text)) return "hold";
   if (DQP_NOTE.test(text)) return "dqp";
   return "followup";
@@ -112,7 +120,7 @@ export const FOLLOW_STEPS = [
     key: "noresp",
     label: "No response",
     color: "#a1a1aa",
-    re: /\bmov(?:e|ed|ing) (?:to |in ?to )?no response\b|\bno (?:response|contact)\b[^.]{0,40}(?:clos|file)|final action completed|\bunresponsive\b|never received a response|waiting (?:for|on) (?:his|her|their|the driver['’]?s?) response|\bstill interested\b/i,
+    re: /\bmov(?:e|ed|ing) (?:to |in ?to )?no response\b|\bno (?:response|contact)\b.{0,40}(?:clos|file)|final action completed|\bunresponsive\b|never received a response|waiting (?:for|on) (?:his|her|their|the driver['’]?s?) response|\bstill interested\b/i,
   },
   {
     key: "declined",
@@ -140,6 +148,38 @@ export const FOLLOW_STEPS = [
   },
 ] as const;
 export type FollowStep = (typeof FOLLOW_STEPS)[number]["key"] | "other";
+
+// What the newest note says happened to the driver, for the Status column, in
+// the team's own words; the first match wins ("Status: DQ WH" is DQ WH, not DQ).
+export const OUTCOMES = [
+  { key: "dqwh", label: "DQ WH", color: "#ff6b6e", re: DQ_WH },
+  { key: "dq", label: "DQ", color: "#ff6b6e", re: { test: isDqNote } },
+  { key: "norc", label: "No RC", color: "#c084fc", re: /recruiter change[ds]? (?:was |has been |is )?denied|\bRC (?:was |has been |is )?denied|denied (?:the )?(?:RC|recruiter change)/i },
+  {
+    key: "nowant",
+    label: "Driver does not want",
+    color: "#f97316",
+    re: /(?:does not|doesn['’]?t|did not|didn['’]?t|do not|don['’]?t) want\b|\b(?:not|no longer) interested\b|decided not to|took another (?:job|position|offer)/i,
+  },
+  {
+    key: "noresp",
+    label: "No response",
+    color: "#a1a1aa",
+    re: /\bno (?:response|contact)\b.{0,40}(?:clos|file)|\bmov(?:e|ed|ing) (?:to |in ?to )?no response\b|\bunresponsive\b|final action completed|never received a response/i,
+  },
+  {
+    key: "noanswer",
+    label: "Called no answer",
+    color: "#2dd4bf",
+    re: /\bno answer\b|(?:did not|didn['’]?t|not) answer|call attempted|mailbox (?:is )?full|\blvm\b|voice ?mail|left (?:a )?message/i,
+  },
+] as const;
+export type Outcome = (typeof OUTCOMES)[number];
+
+export function noteOutcome(text: string): Outcome | null {
+  const said = text.replace(/^[^:]{2,40}:\s*/, ""); // drop "Name: "
+  return OUTCOMES.find((o) => o.re.test(said)) ?? null;
+}
 
 export function followStep(text: string): FollowStep {
   const said = text.replace(/^[^:]{2,40}:\s*/, ""); // drop "Name: "

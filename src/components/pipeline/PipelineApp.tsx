@@ -6,7 +6,7 @@ import { useCarrierMap } from "@/lib/carrier-map-context";
 import { usePipeline } from "@/lib/hooks/usePipeline";
 import { PipelineGrid } from "./PipelineGrid";
 import { useCloud } from "@/lib/hooks/useLocalStorage";
-import { FOLLOW_STEPS, PIPELINE_INBOX_KEY, PIPELINE_SENDER, allNotes, dayOf, dqAfterDqp, dqpShow, driverStep, type FollowStep, holdAfterDqp, todayDay, type PipelineDriver, type PipelineEvent } from "@/lib/pipeline";
+import { FOLLOW_STEPS, PIPELINE_INBOX_KEY, PIPELINE_SENDER, allNotes, dayOf, dqAfterDqp, dqpShow, driverStep, type FollowStep, holdAfterDqp, noteOutcome, todayDay, type PipelineDriver, type PipelineEvent } from "@/lib/pipeline";
 import { PIPELINE_SCRIPT } from "@/lib/pipeline-script";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 
@@ -575,10 +575,18 @@ function ShowPill({ d }: { d: PipelineDriver }) {
   );
 }
 
+// Hired first, then what the newest note says (DQ WH, No RC, No response…),
+// else where the driver got to
 function StatusPill({ d }: { d: PipelineDriver }) {
-  const [text, color] = d.hired.length ? ["Hired", "#22c55e"] : d.dq.length ? ["DQ'd", "#ff6b6e"] : holdAfterDqp(d) ? ["On hold", "#f5b84a"] : d.dqp.length ? ["DQP scheduled", "#22c55e"] : d.followups.length ? [`${d.followups.length} follow-up${d.followups.length > 1 ? "s" : ""}`, "#60a5fa"] : ["Submitted", "#f5b84a"];
+  const last = allNotes(d).at(-1);
+  const said = last && noteOutcome(last.text);
+  const [text, color] = d.hired.length ? ["Hired", "#22c55e"] : said ? [said.label, said.color] : d.dq.length ? ["DQ'd", "#ff6b6e"] : holdAfterDqp(d) ? ["On hold", "#f5b84a"] : d.dqp.length ? ["DQP scheduled", "#22c55e"] : d.followups.length ? [`${d.followups.length} follow-up${d.followups.length > 1 ? "s" : ""}`, "#60a5fa"] : ["Submitted", "#f5b84a"];
   return (
-    <span className="text-[10.5px] font-semibold px-2 py-px rounded-full border" style={{ color, borderColor: color, background: `${color}1f` }}>
+    <span
+      className="text-[10.5px] font-semibold px-2 py-px rounded-full border whitespace-nowrap"
+      style={{ color, borderColor: color, background: `${color}1f` }}
+      title={last ? `${when(last.at)} · ${last.text}` : undefined}
+    >
       {text}
     </span>
   );

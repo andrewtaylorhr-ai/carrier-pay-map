@@ -4,13 +4,14 @@
 // Driver Pipeline emails, a suggested level from those numbers, the level the
 // manager sets, and dated notes per recruiter.
 import { Fragment, useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, StickyNote, Trash2, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Gauge, Send, StickyNote, Trash2, X } from "lucide-react";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 import { usePipeline } from "@/lib/hooks/usePipeline";
 import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
 import { buildMonthReport, pct, rate, type RecruiterMonth } from "@/lib/monthly-report";
 import { todayDay } from "@/lib/pipeline";
+import { SubmissionsWeek } from "./SubmissionsWeek";
 import { EMPTY_TRACKER, monthLabel, shiftMonth, toMondayWeeks, type TrackerData } from "@/lib/tracker";
 
 export const PERFORMANCE_KEY = "cdlPayMapPerformance";
@@ -86,6 +87,7 @@ export function PerformanceApp() {
   const [draft, setDraft] = useState("");
   const [showMgmt, setShowMgmt] = useState(false);
   const [sortBy, setSortBy] = useLocalStorageState<SortBy>("cpm_perfSort", "subs");
+  const [view, setView] = useLocalStorageState<"levels" | "subs">("cpm_perfView", "levels");
 
   const report = useMemo(() => buildMonthReport(tracker, pipeline, ym), [tracker, pipeline, ym]);
 
@@ -156,8 +158,27 @@ export function PerformanceApp() {
     return t ? TEAM_LABEL[t] : "No team";
   };
 
+  const viewTabs = (
+    <div className="segTabs self-start">
+      <button type="button" className={view === "levels" ? "active" : undefined} onClick={() => setView("levels")}>
+        <Gauge size={14} /> Levels
+      </button>
+      <button type="button" className={view === "subs" ? "active" : undefined} onClick={() => setView("subs")}>
+        <Send size={14} /> Submissions
+      </button>
+    </div>
+  );
+  if (view === "subs")
+    return (
+      <div className="flex flex-col gap-4">
+        {viewTabs}
+        <SubmissionsWeek names={rows.map((r) => r.name)} tracker={tracker} pipeline={pipeline} signedIn={signedIn} />
+      </div>
+    );
+
   return (
     <div className="flex flex-col gap-4">
+      {viewTabs}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         {LEVELS.map((l) => (
           <button

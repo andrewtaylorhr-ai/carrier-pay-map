@@ -42,7 +42,10 @@ const thisMonth = () => todayDay().slice(0, 7);
 // Until the list is changed by hand, Andrew and Lewis are the management team.
 const MANAGEMENT = /^(andrew|lewis)\b/i;
 
-const shortDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+// what the table is sorted by: a number column (most first) or the level
+type SortBy = "subs" | "dqp" | "atDqp" | "hires" | "level";
+
+const shortDay =(iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
 // Hires count most, then drivers who got to their DQP, DQPs booked and submissions.
 const score = (r: RecruiterMonth) => r.hires * 10 + r.atDqp * 4 + r.dqp * 2 + r.subs;
@@ -82,6 +85,7 @@ export function PerformanceApp() {
   const [open, setOpen] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [showMgmt, setShowMgmt] = useState(false);
+  const [sortBy, setSortBy] = useLocalStorageState<SortBy>("cpm_perfSort", "subs");
 
   const report = useMemo(() => buildMonthReport(tracker, pipeline, ym), [tracker, pipeline, ym]);
 
@@ -109,7 +113,26 @@ export function PerformanceApp() {
   const shown = rows
     .filter((r) => !pick || levelOf(r.name) === pick)
     .filter((r) => !query.trim() || r.name.toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a, b) => LEVELS.indexOf(levelOf(a.name)) - LEVELS.indexOf(levelOf(b.name)) || score(b) - score(a) || a.name.localeCompare(b.name));
+    .sort(
+      (a, b) =>
+        (sortBy === "level" ? LEVELS.indexOf(levelOf(a.name)) - LEVELS.indexOf(levelOf(b.name)) : b[sortBy] - a[sortBy]) ||
+        score(b) - score(a) ||
+        a.name.localeCompare(b.name)
+    );
+  // a header that sorts the table by its column
+  const sortTh = (key: SortBy, label: string, right = true) => (
+    <th className={`px-3 py-2 font-semibold${right ? " text-right" : ""}`} aria-sort={sortBy === key ? "descending" : undefined}>
+      <button
+        type="button"
+        onClick={() => setSortBy(key)}
+        className={`uppercase tracking-wider inline-flex items-center gap-0.5 hover:text-[var(--cpm-text)] ${sortBy === key ? "text-[var(--cpm-text)]" : ""}`}
+        title={`Sort by ${label.toLowerCase()}`}
+      >
+        {label}
+        {sortBy === key && <ChevronDown size={12} />}
+      </button>
+    </th>
+  );
 
   const setLevel = (name: string, level: Level | null) =>
     setPerf((p) => {
@@ -194,7 +217,7 @@ export function PerformanceApp() {
         )}
         <div className="px-4 py-2 text-[11.5px] text-[var(--cpm-text-faint)] border-b border-[var(--cpm-border)]">
           Numbers come from the Daily Tracker and the Driver Pipeline emails. Suggested level: the team ranked by hires (most), then drivers at their DQP, DQPs
-          booked and submissions, split into four. Pick a level to set it yourself for this month; click a name for notes.
+          booked and submissions, split into four. Pick a level to set it yourself for this month; click a name for notes. Click a column name to sort by it.
         </div>
 
         {!signedIn ? (
@@ -207,13 +230,13 @@ export function PerformanceApp() {
               <thead>
                 <tr className="text-left text-[10.5px] uppercase tracking-wider text-[var(--cpm-text-faint)]">
                   <th className="px-4 py-2 font-semibold">Recruiter</th>
-                  <th className="px-3 py-2 font-semibold text-right">Subs</th>
-                  <th className="px-3 py-2 font-semibold text-right">DQP</th>
-                  <th className="px-3 py-2 font-semibold text-right">At DQP</th>
-                  <th className="px-3 py-2 font-semibold text-right">Hires</th>
+                  {sortTh("subs", "Subs")}
+                  {sortTh("dqp", "DQP")}
+                  {sortTh("atDqp", "At DQP")}
+                  {sortTh("hires", "Hires")}
                   <th className="px-3 py-2 font-semibold text-right">App → hire</th>
                   <th className="px-3 py-2 font-semibold text-right">Attendance</th>
-                  <th className="px-3 py-2 font-semibold">Level</th>
+                  {sortTh("level", "Level", false)}
                   <th className="px-3 py-2 font-semibold">Latest note</th>
                 </tr>
               </thead>

@@ -3,7 +3,7 @@
 // Strategy Builder, first step: the US map with every state in the color of
 // how many recruiters are on it (one team at a time), with the state and that
 // number written on it. Beside it, each recruiter with this month's numbers and
-// level from Performance. Pointing at a recruiter's card (or their name there)
+// level from Performance. Clicking a recruiter's card (or their name there)
 // shows only their states; clicking a state lists everyone assigned to it.
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
@@ -96,7 +96,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
           ))}
         </div>
         <span className="text-[12px] text-[var(--cpm-text-faint)]">
-          {open} state{open === 1 ? "" : "s"} covered · click a state to see everyone on it
+          {open} state{open === 1 ? "" : "s"} covered · click a recruiter to see their states, or a state to see everyone on it
         </span>
       </div>
       <div className="flex flex-col lg:flex-row gap-4">
@@ -113,7 +113,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
             </span>
           </div>
         </div>
-        <div className="lg:w-[300px] shrink-0 flex flex-col gap-0.5 max-h-[560px] overflow-y-auto thinScroll" onMouseLeave={() => setFocus(null)}>
+        <div className="lg:w-[300px] shrink-0 flex flex-col gap-0.5 max-h-[560px] overflow-y-auto thinScroll">
           <div className="px-2 pb-1 text-[11px] uppercase tracking-wider text-[var(--cpm-text-faint)]">{monthLabel(ym)} performance</div>
           {selected && (
             <div className="flex items-center gap-2 px-2 pb-2 mb-1 border-b border-[var(--cpm-border)]">
@@ -138,8 +138,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
                 <button
                   key={r}
                   type="button"
-                  onMouseEnter={() => setFocus(r)}
-                  onFocus={() => setFocus(r)}
+                  onClick={() => setFocus(focus === r ? null : r)}
                   className={`flex flex-col gap-0.5 px-2 py-1.5 rounded-md text-left ${focus === r ? "bg-[var(--cpm-panel-alt)]" : ""}`}
                 >
                   <span className="flex items-center gap-2 w-full">

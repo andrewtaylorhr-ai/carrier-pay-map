@@ -156,7 +156,7 @@ function RecruiterStep({ onPick }: { onPick: (r: string) => void }) {
   const [query, setQuery] = useState("");
   const [newName, setNewName] = useState("");
   const [err, setErr] = useState("");
-  // the recruiter pointed at, whose states the map shows on their own
+  // the recruiter clicked, whose states the map shows on their own
   const [focus, setFocus] = useState<string | null>(null);
 
   // Active recruiters only — former recruiters stay in Team Overview / Reports
@@ -178,7 +178,7 @@ function RecruiterStep({ onPick }: { onPick: (r: string) => void }) {
 
   return (
     <>
-      <StepTitle title="Who are you planning for?" hint="Pick a recruiter. You'll give them states, carriers and accounts next." />
+      <StepTitle title="Who are you planning for?" hint="Click a recruiter to see their states on the map below, then Plan to give them states, carriers and accounts." />
       <div className="flex items-center gap-3 flex-wrap mb-4">
         <div className="wizInput w-[260px]">
           <Search size={14} />
@@ -200,13 +200,14 @@ function RecruiterStep({ onPick }: { onPick: (r: string) => void }) {
                 const accounts = (recruiterAccounts[r] || []).length;
                 const team = getRecruiterTeam(r);
                 return (
-                  <button
+                  <div
                     key={r}
-                    type="button"
-                    className="recruiterCard"
-                    onClick={() => onPick(r)}
-                    onMouseEnter={() => setFocus(r)}
-                    onMouseLeave={() => setFocus(null)}
+                    role="button"
+                    tabIndex={0}
+                    className={`recruiterCard${focus === r ? " picked" : ""}`}
+                    onClick={() => setFocus(focus === r ? null : r)}
+                    onDoubleClick={() => onPick(r)}
+                    onKeyDown={(e) => e.key === "Enter" && setFocus(focus === r ? null : r)}
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <span className="avatar" style={{ background: recruiterColor(r) }}>
@@ -227,8 +228,20 @@ function RecruiterStep({ onPick }: { onPick: (r: string) => void }) {
                       <span>
                         <b className="text-[var(--cpm-text)]">{accounts}</b> account{accounts === 1 ? "" : "s"}
                       </span>
+                      {focus === r && (
+                        <button
+                          type="button"
+                          className="ml-auto inline-flex items-center gap-1 font-semibold text-[var(--cpm-accent)] hover:underline"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onPick(r);
+                          }}
+                        >
+                          Plan <ArrowRight size={12} />
+                        </button>
+                      )}
                     </span>
-                  </button>
+                  </div>
                 );
               })}
             </div>

@@ -238,6 +238,7 @@ table.cpm td, table.cpm th { border:1px solid var(--cpm-border-strong); padding:
 .wizSelect { height:36px; padding:0 10px; border-radius:9px; border:1px solid var(--cpm-border-strong); background:var(--cpm-panel-alt); color:var(--cpm-text); font-size:13px; }
 .recruiterCard { display:flex; flex-direction:column; align-items:stretch; padding:12px 14px; border-radius:11px; border:1px solid var(--cpm-border); background:var(--cpm-panel-alt); cursor:pointer; font-size:13.5px; transition:border-color .12s, transform .12s; }
 .recruiterCard:hover { border-color:var(--cpm-accent); transform:translateY(-1px); }
+.recruiterCard.picked { border-color:var(--cpm-accent); box-shadow:0 0 0 1px var(--cpm-accent); }
 .recruiterCard .avatar { width:32px; height:32px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-weight:800; color:#fff; font-size:14px; flex-shrink:0; }
 .stateChip { display:inline-flex; align-items:center; gap:5px; padding:4px 6px 4px 10px; border-radius:999px; background:var(--cpm-panel-alt); border:1px solid var(--cpm-border-strong); font-size:12.5px; font-weight:600; color:var(--cpm-text); }
 .stateChip button { display:inline-flex; padding:2px; border-radius:50%; color:var(--cpm-text-faint); }

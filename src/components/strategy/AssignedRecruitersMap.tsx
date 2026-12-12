@@ -1,18 +1,20 @@
 "use client";
 
 // Strategy Builder, first step: the US map with every state in the color of
-// the recruiter it's assigned to (one team at a time), with the state and how
-// many recruiters are on it written on it. Pointing at a recruiter's card (or their name below) shows only theirs;
+// how many recruiters are on it (one team at a time), with the state and that
+// number written on it. Pointing at a recruiter's card (or their name below) shows only theirs;
 // clicking a state selects it and lists everyone assigned to it.
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
+import { scaleLinear } from "d3-scale";
 import { ChoroplethMap, OFFSHORE, type MapPaint } from "@/components/carrier-map/ChoroplethMap";
 import { STATE_CODE } from "@/lib/carriers/data";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 
 const EMPTY = "#232733";
-const SHARED = "#64748b";
+// few recruiters -> dim blue, the most -> bright blue
+const SHADES = ["#3d5f8c", "#3b82e0", "#8cc4ff"];
 const TEAMS: [RecruiterTeam, string][] = [
   ["uzbek", "Uzbek team"],
   ["philippines", "Philippines team"],
@@ -35,6 +37,11 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
     }
     return out;
   }, [recruiterAssignments, inTeam]);
+  const most = Math.max(1, ...Object.values(onState).map((a) => a.length));
+  const shade = useMemo(
+    () => scaleLinear<string>().domain(most > 1 ? [1, 1 + (most - 1) * 0.35, most] : [0, 0.5, 1]).range(SHADES).clamp(true),
+    [most]
+  );
   const stateCount = (r: string) => Object.values(onState).filter((a) => a.includes(r)).length;
 
   const paint = useMemo<MapPaint>(
@@ -42,7 +49,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
       fill: (s) => {
         const recs = onState[s] ?? [];
         if (focus) return recs.includes(focus) ? recruiterColor(focus) : recs.length ? "#3a3f4b" : EMPTY;
-        return recs.length === 1 ? recruiterColor(recs[0]) : recs.length ? SHARED : EMPTY;
+        return recs.length ? shade(recs.length) : EMPTY;
       },
       // "CA · 14" (the off-coast states already get their code from the map)
       label: (s) => {
@@ -57,7 +64,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
       onClick: (s) => setSelected((cur) => (cur === s ? null : s)),
       selected,
     }),
-    [onState, focus, recruiterColor, selected]
+    [onState, focus, recruiterColor, selected, shade]
   );
 
   const open = Object.keys(onState).length;
@@ -91,7 +98,9 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
           <ChoroplethMap paint={paint} />
           <div className="flex items-center gap-4 text-[11.5px] text-[var(--cpm-text-faint)] mt-2 flex-wrap">
             <span className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-sm" style={{ background: SHARED }} /> 2 or more recruiters
+              1
+              <span className="w-24 h-3 rounded-sm" style={{ background: `linear-gradient(90deg, ${SHADES.join(", ")})` }} />
+              {most} recruiters
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-sm border border-[var(--cpm-border-strong)]" style={{ background: EMPTY }} /> nobody yet

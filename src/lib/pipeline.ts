@@ -95,10 +95,10 @@ const DQ_NOTE =
 // The carrier turning a driver down in other words: "SWD NQ at this time",
 // "NQ-Corporate holistic pass", "This driver is not qualified", "Better
 // qualified applicants available", "Swift does not want to bring this driver
-// on", "Too much U/E" (unemployment: DQ for work history)
+// on", "You can close the file", "Too much U/E" (unemployment: DQ for work history)
 const DQ_WH = /too much (?:u\s*\/\s*e|unemployment)|\bu\s*\/\s*e\b|\bDQ WH\b/i;
 const DQ_MORE =
-  /\bNQ\b|\bnot qualified\b|\bbetter qualified\b|\bholi?stic\b|(?:does not|doesn['’]?t|do not|don['’]?t) want to (?:bring|hire|onboard|move forward with (?:this|the|your) (?:driver|application|candidate))/i;
+  /\bNQ\b|\bnot qualified\b|\byou (?:can|may) close (?:the |this |his |her |out (?:the |this )?)?file\b|\bbetter qualified\b|\bholi?stic\b|(?:does not|doesn['’]?t|do not|don['’]?t) want to (?:bring|hire|onboard|move forward with (?:this|the|your) (?:driver|application|candidate))/i;
 const isDqNote = (text: string) => DQ_NOTE.test(text) || DQ_MORE.test(text) || DQ_WH.test(text);
 // "Please disregard this was sent in error": the note just before it doesn't count
 const DISREGARD_NOTE = /\bdisregard\b|\bsent in error\b|\bsent by mistake\b|\bwrong driver\b/i;
@@ -154,7 +154,7 @@ export type FollowStep = (typeof FOLLOW_STEPS)[number]["key"] | "other";
 export const OUTCOMES = [
   { key: "dqwh", label: "DQ WH", color: "#ff6b6e", re: DQ_WH },
   { key: "dq", label: "DQ", color: "#ff6b6e", re: { test: isDqNote } },
-  { key: "norc", label: "No RC", color: "#c084fc", re: /recruiter change[ds]? (?:was |has been |is )?denied|\bRC (?:was |has been |is )?denied|denied (?:the )?(?:RC|recruiter change)/i },
+  { key: "norc", label: "No RC", color: "#c084fc", re: /recruiter change[ds]? (?:was |has been |is )?denied|\bRC (?:was |has been |is )?denied|denied (?:the )?(?:3rd[- ]party |third[- ]party )?(?:RC|recruiter change)/i },
   {
     key: "nowant",
     label: "Driver does not want",

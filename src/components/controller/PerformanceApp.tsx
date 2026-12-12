@@ -16,9 +16,9 @@ import { EMPTY_TRACKER, monthLabel, shiftMonth, toMondayWeeks, type TrackerData 
 
 export const PERFORMANCE_KEY = "cdlPayMapPerformance";
 
-type Level = "vgood" | "good" | "medium" | "low";
+export type Level = "vgood" | "good" | "medium" | "low";
 const LEVELS: Level[] = ["vgood", "good", "medium", "low"];
-const LEVEL: Record<Level, { label: string; color: string }> = {
+export const LEVEL: Record<Level, { label: string; color: string }> = {
   vgood: { label: "Very good", color: "#16a34a" },
   good: { label: "Good", color: "#3b82f6" },
   medium: { label: "Medium", color: "#f59e0b" },
@@ -39,7 +39,7 @@ export interface PerformanceData {
 export const EMPTY_PERFORMANCE: PerformanceData = { levels: {}, notes: {} };
 
 const TEAM_LABEL: Record<RecruiterTeam, string> = { uzbek: "Uzbek", philippines: "Philippines" };
-const thisMonth = () => todayDay().slice(0, 7);
+export const thisMonth = () => todayDay().slice(0, 7);
 // Until the list is changed by hand, Andrew and Lewis are the management team.
 const MANAGEMENT = /^(andrew|lewis)\b/i;
 
@@ -70,24 +70,15 @@ const btnGhost = `${btn} border-[var(--cpm-border-strong)] text-[var(--cpm-text-
 const input =
   "h-8 px-2.5 rounded-lg border border-[var(--cpm-border-strong)] bg-[var(--cpm-panel-alt)] text-[13px] text-[var(--cpm-text)] outline-none focus:border-[var(--cpm-accent)]";
 
-export function PerformanceApp() {
-  const { recruiters, getRecruiterTeam, getRecruiterStatus } = useCarrierMap();
+// The month's numbers for every active recruiter and their level (set by hand,
+// else suggested); shared with the Strategy Builder's recruiters map.
+export function useTeamPerformance(ym: string) {
+  const { recruiters, getRecruiterStatus } = useCarrierMap();
   const [tracker] = useLocalStorageState<TrackerData>("cdlPayMapTracker", EMPTY_TRACKER, {
     migrate: (raw) => toMondayWeeks(raw as TrackerData),
   });
   const [perf, setPerf] = useLocalStorageState<PerformanceData>(PERFORMANCE_KEY, EMPTY_PERFORMANCE);
   const { pipeline, loadingEmails } = usePipeline();
-  const cloud = useCloud();
-  const signedIn = cloud.status === "ready" || cloud.status === "error";
-
-  const [ym, setYm] = useState(thisMonth);
-  const [pick, setPick] = useState<Level | "">("");
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [showMgmt, setShowMgmt] = useState(false);
-  const [sortBy, setSortBy] = useLocalStorageState<SortBy>("cpm_perfSort", "subs");
-  const [view, setView] = useLocalStorageState<"levels" | "subs">("cpm_perfView", "levels");
 
   const report = useMemo(() => buildMonthReport(tracker, pipeline, ym), [tracker, pipeline, ym]);
 
@@ -105,11 +96,29 @@ export function PerformanceApp() {
     [perf.management, everyone]
   );
   const rows = useMemo(() => everyone.filter((r) => !mgmt.has(r.name)), [everyone, mgmt]);
-  const setMgmt = (name: string, on: boolean) =>
-    setPerf((p) => ({ ...p, management: on ? [...new Set([...mgmt, name])] : [...mgmt].filter((n) => n !== name) }));
   const suggested = useMemo(() => suggest(rows), [rows]);
   const set = perf.levels[ym] ?? {};
-  const levelOf = (n: string) => set[n] ?? suggested[n] ?? "low";
+  const levelOf = (n: string): Level => set[n] ?? suggested[n] ?? "low";
+  return { tracker, perf, setPerf, pipeline, loadingEmails, rows, mgmt, set, suggested, levelOf };
+}
+
+export function PerformanceApp() {
+  const { getRecruiterTeam } = useCarrierMap();
+  const cloud = useCloud();
+  const signedIn = cloud.status === "ready" || cloud.status === "error";
+
+  const [ym, setYm] = useState(thisMonth);
+  const { tracker, perf, setPerf, pipeline, loadingEmails, rows, mgmt, set, suggested, levelOf } = useTeamPerformance(ym);
+  const [pick, setPick] = useState<Level | "">("");
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [showMgmt, setShowMgmt] = useState(false);
+  const [sortBy, setSortBy] = useLocalStorageState<SortBy>("cpm_perfSort", "subs");
+  const [view, setView] = useLocalStorageState<"levels" | "subs">("cpm_perfView", "levels");
+
+  const setMgmt = (name: string, on: boolean) =>
+    setPerf((p) => ({ ...p, management: on ? [...new Set([...mgmt, name])] : [...mgmt].filter((n) => n !== name) }));
 
   const counts = Object.fromEntries(LEVELS.map((l) => [l, rows.filter((r) => levelOf(r.name) === l).length])) as Record<Level, number>;
   const shown = rows

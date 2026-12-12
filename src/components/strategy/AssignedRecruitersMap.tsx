@@ -2,8 +2,9 @@
 
 // Strategy Builder, first step: the US map with every state in the color of
 // how many recruiters are on it (one team at a time), with the state and that
-// number written on it. Pointing at a recruiter's card (or their name below) shows only theirs;
-// clicking a state selects it and lists everyone assigned to it.
+// number written on it. Beside it, each recruiter with this month's numbers and
+// level from Performance. Pointing at a recruiter's card (or their name there)
+// shows only their states; clicking a state lists everyone assigned to it.
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
 import { scaleLinear } from "d3-scale";
@@ -11,6 +12,8 @@ import { ChoroplethMap, OFFSHORE, type MapPaint } from "@/components/carrier-map
 import { STATE_CODE } from "@/lib/carriers/data";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import type { RecruiterTeam } from "@/lib/carriers/types";
+import { LEVEL, thisMonth, useTeamPerformance } from "@/components/controller/PerformanceApp";
+import { monthLabel } from "@/lib/tracker";
 
 const EMPTY = "#232733";
 // few recruiters -> dim blue, the most -> bright blue
@@ -26,6 +29,9 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
   // a recruiter from the other team shows that team's map
   const shownTeam = (focus && getRecruiterTeam(focus)) || team;
   const [selected, setSelected] = useState<string | null>(null);
+  const ym = thisMonth();
+  const perf = useTeamPerformance(ym);
+  const numbers = useMemo(() => new Map(perf.rows.map((r) => [r.name, r])), [perf.rows]);
 
   const inTeam = useMemo(() => names.filter((r) => getRecruiterTeam(r) === shownTeam), [names, shownTeam, getRecruiterTeam]);
   // state -> this team's active recruiters on it
@@ -107,7 +113,8 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
             </span>
           </div>
         </div>
-        <div className="lg:w-[240px] shrink-0 flex flex-col gap-0.5 max-h-[520px] overflow-y-auto" onMouseLeave={() => setFocus(null)}>
+        <div className="lg:w-[300px] shrink-0 flex flex-col gap-0.5 max-h-[560px] overflow-y-auto thinScroll" onMouseLeave={() => setFocus(null)}>
+          <div className="px-2 pb-1 text-[11px] uppercase tracking-wider text-[var(--cpm-text-faint)]">{monthLabel(ym)} performance</div>
           {selected && (
             <div className="flex items-center gap-2 px-2 pb-2 mb-1 border-b border-[var(--cpm-border)]">
               <div className="flex-1 min-w-0">
@@ -124,19 +131,39 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
           {(selected ? inTeam.filter((r) => onState[selected]?.includes(r)) : inTeam)
             .map((r) => ({ r, n: stateCount(r) }))
             .sort((a, b) => b.n - a.n || a.r.localeCompare(b.r))
-            .map(({ r, n }) => (
-              <button
-                key={r}
-                type="button"
-                onMouseEnter={() => setFocus(r)}
-                onFocus={() => setFocus(r)}
-                className={`flex items-center gap-2 px-2 py-1 rounded-md text-left text-[14px] ${focus === r ? "bg-[var(--cpm-panel-alt)] text-[var(--cpm-text)]" : "text-[var(--cpm-text-dim)]"}`}
-              >
-                <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: recruiterColor(r) }} />
-                <span className="truncate flex-1">{r}</span>
-                <span className="tabular-nums text-[12.5px] text-[var(--cpm-text-faint)]">{n}</span>
-              </button>
-            ))}
+            .map(({ r, n }) => {
+              const m = numbers.get(r);
+              const level = m ? LEVEL[perf.levelOf(r)] : null;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onMouseEnter={() => setFocus(r)}
+                  onFocus={() => setFocus(r)}
+                  className={`flex flex-col gap-0.5 px-2 py-1.5 rounded-md text-left ${focus === r ? "bg-[var(--cpm-panel-alt)]" : ""}`}
+                >
+                  <span className="flex items-center gap-2 w-full">
+                    <span className="w-3.5 h-3.5 rounded-sm shrink-0" style={{ background: recruiterColor(r) }} />
+                    <span className={`truncate flex-1 text-[15.5px] font-semibold ${focus === r ? "text-[var(--cpm-text)]" : "text-[var(--cpm-text-dim)]"}`}>{r}</span>
+                    {level && (
+                      <span className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ color: level.color, background: `${level.color}22` }}>
+                        {level.label}
+                      </span>
+                    )}
+                  </span>
+                  <span className="pl-[22px] text-[12px] tabular-nums text-[var(--cpm-text-faint)]">
+                    {n} state{n === 1 ? "" : "s"}
+                    {m && (
+                      <>
+                        {" · "}
+                        <b className="text-[#60a5fa] font-semibold">{m.subs}</b> subs · <b className="text-[var(--cpm-text-dim)] font-semibold">{m.dqp}</b> DQP ·{" "}
+                        <b className="text-[#4ade80] font-semibold">{m.hires}</b> hire{m.hires === 1 ? "" : "s"}
+                      </>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
         </div>
       </div>
     </section>

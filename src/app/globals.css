@@ -369,6 +369,7 @@ table.payTable.wide tbody tr:hover td { background:var(--cpm-panel-alt); }
 table.payTable tr.sel td { background:rgba(201,0,22,.1); }
 table.payTable td.empty { color:var(--cpm-text-faint); }
 #map .payLabel { font-size:12.5px; font-weight:800; fill:#fff; stroke:#11131a; stroke-width:3px; paint-order:stroke; pointer-events:none; }
+.recMap #map .payLabel { font-size:15.5px; stroke-width:3.5px; }
 #map .payLeader { stroke:rgba(255,255,255,.45); stroke-width:.8; vector-effect:non-scaling-stroke; }
 .offerTotal { font-size:13px; color:var(--cpm-text-dim); }
 .offerTotal b { color:var(--cpm-text); font-size:15px; }

@@ -85,7 +85,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
         </span>
       </div>
       <div className="flex flex-col lg:flex-row gap-4">
-        <div className="flex-1 min-w-0 wizMap bigMap">
+        <div className="flex-1 min-w-0 wizMap bigMap recMap">
           <ChoroplethMap paint={paint} />
           <div className="flex items-center gap-4 text-[11.5px] text-[var(--cpm-text-faint)] mt-2 flex-wrap">
             <span className="flex items-center gap-1.5">
@@ -96,11 +96,11 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
             </span>
           </div>
         </div>
-        <div className="lg:w-[220px] shrink-0 flex flex-col gap-0.5 max-h-[520px] overflow-y-auto" onMouseLeave={() => setFocus(null)}>
+        <div className="lg:w-[240px] shrink-0 flex flex-col gap-0.5 max-h-[520px] overflow-y-auto" onMouseLeave={() => setFocus(null)}>
           {selected && (
             <div className="flex items-center gap-2 px-2 pb-2 mb-1 border-b border-[var(--cpm-border)]">
               <div className="flex-1 min-w-0">
-                <div className="text-[13.5px] font-bold text-[var(--cpm-text)] truncate">{selected}</div>
+                <div className="text-[15px] font-bold text-[var(--cpm-text)] truncate">{selected}</div>
                 <div className="text-[11.5px] text-[var(--cpm-text-faint)]">
                   {(onState[selected] ?? []).length || "No"} recruiter{(onState[selected] ?? []).length === 1 ? "" : "s"} assigned
                 </div>
@@ -119,11 +119,11 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
                 type="button"
                 onMouseEnter={() => setFocus(r)}
                 onFocus={() => setFocus(r)}
-                className={`flex items-center gap-2 px-2 py-1 rounded-md text-left text-[12.5px] ${focus === r ? "bg-[var(--cpm-panel-alt)] text-[var(--cpm-text)]" : "text-[var(--cpm-text-dim)]"}`}
+                className={`flex items-center gap-2 px-2 py-1 rounded-md text-left text-[14px] ${focus === r ? "bg-[var(--cpm-panel-alt)] text-[var(--cpm-text)]" : "text-[var(--cpm-text-dim)]"}`}
               >
                 <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: recruiterColor(r) }} />
                 <span className="truncate flex-1">{r}</span>
-                <span className="tabular-nums text-[11.5px] text-[var(--cpm-text-faint)]">{n}</span>
+                <span className="tabular-nums text-[12.5px] text-[var(--cpm-text-faint)]">{n}</span>
               </button>
             ))}
         </div>

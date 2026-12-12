@@ -50,7 +50,7 @@ export interface MapPaint {
 }
 
 // Small north-east states: their label goes in a stack off the coast with a leader line.
-const OFFSHORE: Record<string, number> = {
+export const OFFSHORE: Record<string, number> = {
   Vermont: 0,
   "New Hampshire": 1,
   Massachusetts: 2,

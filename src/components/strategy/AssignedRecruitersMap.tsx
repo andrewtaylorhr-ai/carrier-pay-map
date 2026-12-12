@@ -1,12 +1,13 @@
 "use client";
 
 // Strategy Builder, first step: the US map with every state in the color of
-// the recruiter it's assigned to (one team at a time), their name written on
-// it. Pointing at a recruiter's card (or their name below) shows only theirs;
+// the recruiter it's assigned to (one team at a time), with the state and how
+// many recruiters are on it written on it. Pointing at a recruiter's card (or their name below) shows only theirs;
 // clicking a state selects it and lists everyone assigned to it.
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
-import { ChoroplethMap, type MapPaint } from "@/components/carrier-map/ChoroplethMap";
+import { ChoroplethMap, OFFSHORE, type MapPaint } from "@/components/carrier-map/ChoroplethMap";
+import { STATE_CODE } from "@/lib/carriers/data";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 
@@ -43,10 +44,11 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
         if (focus) return recs.includes(focus) ? recruiterColor(focus) : recs.length ? "#3a3f4b" : EMPTY;
         return recs.length === 1 ? recruiterColor(recs[0]) : recs.length ? SHARED : EMPTY;
       },
+      // "CA · 14" (the off-coast states already get their code from the map)
       label: (s) => {
         const recs = onState[s] ?? [];
-        if (focus) return recs.includes(focus) ? focus.split(" ")[0] : null;
-        return recs.length ? `${recs[0].split(" ")[0]}${recs.length > 1 ? ` +${recs.length - 1}` : ""}` : null;
+        if (!recs.length || (focus && !recs.includes(focus))) return null;
+        return OFFSHORE[s] ? `· ${recs.length}` : `${STATE_CODE[s] ?? s} · ${recs.length}`;
       },
       tooltip: (s) => {
         const recs = onState[s] ?? [];
@@ -89,7 +91,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
           <ChoroplethMap paint={paint} />
           <div className="flex items-center gap-4 text-[11.5px] text-[var(--cpm-text-faint)] mt-2 flex-wrap">
             <span className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-sm" style={{ background: SHARED }} /> 2 or more recruiters (+N)
+              <span className="w-3 h-3 rounded-sm" style={{ background: SHARED }} /> 2 or more recruiters
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-sm border border-[var(--cpm-border-strong)]" style={{ background: EMPTY }} /> nobody yet

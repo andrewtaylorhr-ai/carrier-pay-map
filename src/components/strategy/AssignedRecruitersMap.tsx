@@ -1,9 +1,11 @@
 "use client";
 
 // Strategy Builder, first step: the US map with every state in the color of
-// the recruiter it's assigned to (one team at a time), every recruiter's name
-// written on it. Pointing at a recruiter's card (or their name below) shows only theirs.
+// the recruiter it's assigned to (one team at a time), their name written on
+// it. Pointing at a recruiter's card (or their name below) shows only theirs;
+// clicking a state selects it and lists everyone assigned to it.
 import { useMemo, useState } from "react";
+import { X } from "lucide-react";
 import { ChoroplethMap, type MapPaint } from "@/components/carrier-map/ChoroplethMap";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import type { RecruiterTeam } from "@/lib/carriers/types";
@@ -20,6 +22,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
   const [team, setTeam] = useState<RecruiterTeam>(() => (focus && getRecruiterTeam(focus)) || "uzbek");
   // a recruiter from the other team shows that team's map
   const shownTeam = (focus && getRecruiterTeam(focus)) || team;
+  const [selected, setSelected] = useState<string | null>(null);
 
   const inTeam = useMemo(() => names.filter((r) => getRecruiterTeam(r) === shownTeam), [names, shownTeam, getRecruiterTeam]);
   // state -> this team's active recruiters on it
@@ -43,15 +46,16 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
       label: (s) => {
         const recs = onState[s] ?? [];
         if (focus) return recs.includes(focus) ? focus.split(" ")[0] : null;
-        return recs.length ? recs.map((r) => r.split(" ")[0]) : null;
+        return recs.length ? `${recs[0].split(" ")[0]}${recs.length > 1 ? ` +${recs.length - 1}` : ""}` : null;
       },
       tooltip: (s) => {
         const recs = onState[s] ?? [];
         return `<div style="font-weight:600;margin-bottom:4px">${s}</div><div>${recs.length ? recs.join(", ") : "— nobody on this team —"}</div>`;
       },
-      onClick: () => {},
+      onClick: (s) => setSelected((cur) => (cur === s ? null : s)),
+      selected,
     }),
-    [onState, focus, recruiterColor]
+    [onState, focus, recruiterColor, selected]
   );
 
   const open = Object.keys(onState).length;
@@ -69,6 +73,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
               onClick={() => {
                 setTeam(t);
                 setFocus(null);
+                setSelected(null);
               }}
             >
               {label}
@@ -76,7 +81,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
           ))}
         </div>
         <span className="text-[12px] text-[var(--cpm-text-faint)]">
-          {open} state{open === 1 ? "" : "s"} covered · point at a recruiter to see only theirs
+          {open} state{open === 1 ? "" : "s"} covered · click a state to see everyone on it
         </span>
       </div>
       <div className="flex flex-col lg:flex-row gap-4">
@@ -84,7 +89,7 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
           <ChoroplethMap paint={paint} />
           <div className="flex items-center gap-4 text-[11.5px] text-[var(--cpm-text-faint)] mt-2 flex-wrap">
             <span className="flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded-sm" style={{ background: SHARED }} /> 2 or more recruiters
+              <span className="w-3 h-3 rounded-sm" style={{ background: SHARED }} /> 2 or more recruiters (+N)
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded-sm border border-[var(--cpm-border-strong)]" style={{ background: EMPTY }} /> nobody yet
@@ -92,7 +97,20 @@ export function AssignedRecruitersMap({ names, focus, setFocus }: { names: strin
           </div>
         </div>
         <div className="lg:w-[220px] shrink-0 flex flex-col gap-0.5 max-h-[520px] overflow-y-auto" onMouseLeave={() => setFocus(null)}>
-          {inTeam
+          {selected && (
+            <div className="flex items-center gap-2 px-2 pb-2 mb-1 border-b border-[var(--cpm-border)]">
+              <div className="flex-1 min-w-0">
+                <div className="text-[13.5px] font-bold text-[var(--cpm-text)] truncate">{selected}</div>
+                <div className="text-[11.5px] text-[var(--cpm-text-faint)]">
+                  {(onState[selected] ?? []).length || "No"} recruiter{(onState[selected] ?? []).length === 1 ? "" : "s"} assigned
+                </div>
+              </div>
+              <button type="button" className="iconBtn" onClick={() => setSelected(null)} aria-label="Show all recruiters">
+                <X size={14} />
+              </button>
+            </div>
+          )}
+          {(selected ? inTeam.filter((r) => onState[selected]?.includes(r)) : inTeam)
             .map((r) => ({ r, n: stateCount(r) }))
             .sort((a, b) => b.n - a.n || a.r.localeCompare(b.r))
             .map(({ r, n }) => (

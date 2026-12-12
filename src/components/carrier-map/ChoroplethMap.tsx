@@ -46,7 +46,7 @@ export interface MapPaint {
   tooltip: (state: string) => string | null; // HTML
   onClick: (state: string) => void;
   selected?: string | null;
-  label?: (state: string) => string | string[] | null; // text written on the state (several = one per line, shrunk to fit)
+  label?: (state: string) => string | null; // text written on the state
 }
 
 // Small north-east states: their label goes in a stack off the coast with a leader line.
@@ -80,9 +80,6 @@ const NUDGE: Record<string, [number, number]> = {
   "New York": [6, 4],
   Maine: [0, 6],
 };
-
-// A slanted state whose box is much wider than the room inside it (map units).
-const MAX_LABEL_W: Record<string, number> = { California: 72 };
 
 // Same projection the states-albers-10m topojson was pre-projected with.
 const PROJECT = geoAlbersUsa().scale(1300).translate([487.5, 305]);
@@ -336,51 +333,16 @@ export function ChoroplethMap({
       const pg = labelG.append("g").attr("class", "payLabels");
       features.forEach((f) => {
         const name = f.properties.name;
-        const got = paint.label!(name);
-        if (!got || (Array.isArray(got) && !got.length)) return;
+        const text = paint.label!(name);
+        if (!text) return;
         let [x, y] = pathGenRef.current.centroid(f);
         if (!Number.isFinite(x)) return;
         const out = OFFSHORE[name];
-        const text = Array.isArray(got) ? got.join(", ") : got;
-        if (Array.isArray(got) && got.length > 1 && out === undefined) {
-          // one name per line, sized to fit inside the state
-          const [[x0, y0], [x1, y1]] = pathGenRef.current.bounds(f);
-          const side = Math.sqrt(pathGenRef.current.area(f));
-          const h = Math.min(y1 - y0, side * 1.25) * 0.85;
-          const w = Math.min(x1 - x0, side * 1.6, MAX_LABEL_W[name] ?? Infinity) * 0.92;
-          const longest = Math.max(...got.map((t) => t.length));
-          // a long list goes in 2 or 3 columns when that lets the names be bigger
-          const fit = (cols: number) => Math.min(12.5, h / Math.ceil(got.length / cols) / 1.12, w / (cols * longest * 0.6 + (cols - 1) * 1.2));
-          const cols = [1, 2, 3].filter((c) => c <= got.length).reduce((a, c) => (fit(c) > fit(a) * 1.05 ? c : a), 1);
-          const size = Math.max(4.5, fit(cols));
-          const rows = Math.ceil(got.length / cols);
-          const colW = longest * 0.6 * size + 1.2 * size;
-          const [dx, dy] = NUDGE[name] ?? [0, 0];
-          const lh = size * 1.12;
-          const t = pg
-            .append("text")
-            .attr("class", "payLabel")
-            .attr("text-anchor", "middle")
-            .style("font-size", `${size}px`)
-            .style("stroke-width", `${Math.max(1.5, size * 0.24)}px`);
-          got.forEach((line, i) => {
-            const c = Math.floor(i / rows);
-            const inCol = Math.min(rows, got.length - c * rows);
-            t.append("tspan")
-              .attr("x", x + dx + (c - (cols - 1) / 2) * colW)
-              .attr("y", y + dy + size * 0.35 + (i - c * rows - (inCol - 1) / 2) * lh)
-              .text(line);
-          });
-          return;
-        }
         if (out) {
           const ly = OFFSHORE_TOP + out * 19;
           pg.append("line").attr("x1", x).attr("y1", y).attr("x2", OFFSHORE_X - 3).attr("y2", ly - 4).attr("class", "payLeader");
           [x, y] = [OFFSHORE_X, ly];
-          const line = `${STATE_CODE[name] ?? ""} ${text}`;
-          // shrink a long one so it isn't cut off at the map's right edge
-          const size = Math.max(6, Math.min(12.5, (VIEW_W - OFFSHORE_X - 4) / (line.length * 0.6)));
-          pg.append("text").attr("x", x).attr("y", y).attr("class", "payLabel").attr("text-anchor", "start").style("font-size", `${size}px`).text(line);
+          pg.append("text").attr("x", x).attr("y", y).attr("class", "payLabel").attr("text-anchor", "start").text(`${STATE_CODE[name] ?? ""} ${text}`);
           return;
         }
         const [dx, dy] = NUDGE[name] ?? [0, 0];

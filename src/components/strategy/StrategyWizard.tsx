@@ -10,6 +10,7 @@ import type { RecruiterTeam } from "@/lib/carriers/types";
 import { downloadRecruiterMap } from "@/lib/exportRecruiterMap";
 import { exportRecruiterReportToExcel, recruiterStates } from "@/lib/exportRecruiterReport";
 import { NEW_RECRUITER_COLOR } from "@/lib/trainees";
+import { AssignedRecruitersMap } from "./AssignedRecruitersMap";
 import { CarrierAccountsStep } from "./CarrierAccountsStep";
 
 // The recruiter list's sections, in this order.
@@ -155,6 +156,8 @@ function RecruiterStep({ onPick }: { onPick: (r: string) => void }) {
   const [query, setQuery] = useState("");
   const [newName, setNewName] = useState("");
   const [err, setErr] = useState("");
+  // the recruiter pointed at, whose states the map shows on their own
+  const [focus, setFocus] = useState<string | null>(null);
 
   // Active recruiters only — former recruiters stay in Team Overview / Reports
   // history but can't be planned for. People in quality control are on the
@@ -197,7 +200,14 @@ function RecruiterStep({ onPick }: { onPick: (r: string) => void }) {
                 const accounts = (recruiterAccounts[r] || []).length;
                 const team = getRecruiterTeam(r);
                 return (
-                  <button key={r} type="button" className="recruiterCard" onClick={() => onPick(r)}>
+                  <button
+                    key={r}
+                    type="button"
+                    className="recruiterCard"
+                    onClick={() => onPick(r)}
+                    onMouseEnter={() => setFocus(r)}
+                    onMouseLeave={() => setFocus(null)}
+                  >
                     <span className="flex items-center gap-2 min-w-0">
                       <span className="avatar" style={{ background: recruiterColor(r) }}>
                         {r.slice(0, 1).toUpperCase()}
@@ -245,6 +255,8 @@ function RecruiterStep({ onPick }: { onPick: (r: string) => void }) {
         </button>
         {err && <span className="text-[12px] text-[var(--cpm-red)]">{err}</span>}
       </div>
+
+      <AssignedRecruitersMap names={recruiters.filter((r) => getRecruiterStatus(r) !== "inactive")} focus={focus} setFocus={setFocus} />
     </>
   );
 }

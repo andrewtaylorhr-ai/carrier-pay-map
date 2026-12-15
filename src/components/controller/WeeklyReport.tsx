@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, GripVertical, X } from "lucide-react";
-import { allNotes, dayOf, submissionsByDay, todayDay, type Pipeline, type PipelineDriver } from "@/lib/pipeline";
+import { allNotes, dayOf, noteOutcome, submissionsByDay, todayDay, type Pipeline, type PipelineDriver } from "@/lib/pipeline";
 import { withEmailSubs, type TrackerData, type TrackerRow } from "@/lib/tracker";
 import { useLocalStorageState } from "@/lib/hooks/useLocalStorage";
 import { StatusPill, driverStatus, when } from "@/components/pipeline/PipelineApp";
@@ -390,7 +390,7 @@ function SubmissionsDetail({
                 <th className="px-3 py-2 font-semibold">Carrier</th>
                 <th className="px-3 py-2 font-semibold">Submitted</th>
                 <th className="px-3 py-2 font-semibold">Status</th>
-                <th className="px-3 py-2 font-semibold">Latest note</th>
+                <th className="px-3 py-2 font-semibold">Every update, oldest first</th>
               </tr>
             </thead>
             <tbody>
@@ -415,32 +415,40 @@ function SubmissionsDetail({
 }
 
 function DriverRow({ d }: { d: PipelineDriver }) {
-  const last = allNotes(d).at(-1);
+  const notes = allNotes(d);
   return (
     <tr className="border-t border-[var(--cpm-border)] align-top">
-      <td className="px-4 py-2 font-semibold text-[var(--cpm-text)] whitespace-nowrap">
-        {d.name}
-      </td>
-      <td className="px-3 py-2 text-[var(--cpm-text-dim)] whitespace-nowrap">
-        {d.carrier}
-      </td>
-      <td className="px-3 py-2 text-[var(--cpm-text-dim)] whitespace-nowrap">
-        {when(d.at)}
-      </td>
-      <td className="px-3 py-2">
+      <td className="px-4 py-2.5 font-semibold text-[var(--cpm-text)] whitespace-nowrap">{d.name}</td>
+      <td className="px-3 py-2.5 text-[var(--cpm-text-dim)] whitespace-nowrap">{d.carrier}</td>
+      <td className="px-3 py-2.5 text-[var(--cpm-text-dim)] whitespace-nowrap">{when(d.at)}</td>
+      <td className="px-3 py-2.5">
         <StatusPill d={d} />
       </td>
-      <td className="px-3 py-2 text-[12px] text-[var(--cpm-text-dim)] min-w-[260px]">
-        {last ? (
-          <>
-            <span className="text-[var(--cpm-text-faint)]">
-              {when(last.at)} ·{" "}
-            </span>
-            {last.text}
-          </>
-        ) : (
-          <span className="text-[var(--cpm-text-faint)]">No reply yet</span>
-        )}
+      <td className="px-3 py-2.5 text-[12.5px] text-[var(--cpm-text-dim)] min-w-[360px]">
+        <ol className="flex flex-col gap-1.5 border-l border-[var(--cpm-border-strong)] pl-3">
+          {d.message && (
+            <li>
+              <span className="text-[var(--cpm-text-faint)]">{when(d.at)} · Submitted · </span>
+              {d.message}
+            </li>
+          )}
+          {notes.map((n) => {
+            const said = noteOutcome(n.text);
+            return (
+              <li key={n.id} className="relative">
+                <span className="absolute -left-[16.5px] top-[5px] w-2 h-2 rounded-full" style={{ background: said?.color ?? "var(--cpm-text-faint)" }} />
+                <span className="text-[var(--cpm-text-faint)]">{when(n.at)} · </span>
+                {said && (
+                  <b className="font-semibold" style={{ color: said.color }}>
+                    {said.label} ·{" "}
+                  </b>
+                )}
+                <span className="text-[var(--cpm-text)]">{n.text}</span>
+              </li>
+            );
+          })}
+          {!notes.length && <li className="text-[var(--cpm-text-faint)]">No reply from the carrier yet</li>}
+        </ol>
       </td>
     </tr>
   );

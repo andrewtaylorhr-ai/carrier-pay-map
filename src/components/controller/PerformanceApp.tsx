@@ -4,7 +4,7 @@
 // Driver Pipeline emails, a suggested level from those numbers, the level the
 // manager sets, and dated notes per recruiter.
 import { Fragment, useMemo, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Gauge, Send, StickyNote, Trash2, X } from "lucide-react";
+import { CalendarRange, ChevronDown, ChevronLeft, ChevronRight, Gauge, Send, StickyNote, Trash2, X } from "lucide-react";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 import { usePipeline } from "@/lib/hooks/usePipeline";
@@ -12,6 +12,7 @@ import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
 import { buildMonthReport, pct, rate, type RecruiterMonth } from "@/lib/monthly-report";
 import { todayDay } from "@/lib/pipeline";
 import { SubmissionsWeek } from "./SubmissionsWeek";
+import { WeeklyReport } from "./WeeklyReport";
 import { EMPTY_TRACKER, monthLabel, shiftMonth, toMondayWeeks, type TrackerData } from "@/lib/tracker";
 
 export const PERFORMANCE_KEY = "cdlPayMapPerformance";
@@ -115,7 +116,7 @@ export function PerformanceApp() {
   const [draft, setDraft] = useState("");
   const [showMgmt, setShowMgmt] = useState(false);
   const [sortBy, setSortBy] = useLocalStorageState<SortBy>("cpm_perfSort", "subs");
-  const [view, setView] = useLocalStorageState<"levels" | "subs">("cpm_perfView", "levels");
+  const [view, setView] = useLocalStorageState<"levels" | "subs" | "weeks">("cpm_perfView", "levels");
 
   const setMgmt = (name: string, on: boolean) =>
     setPerf((p) => ({ ...p, management: on ? [...new Set([...mgmt, name])] : [...mgmt].filter((n) => n !== name) }));
@@ -175,8 +176,18 @@ export function PerformanceApp() {
       <button type="button" className={view === "subs" ? "active" : undefined} onClick={() => setView("subs")}>
         <Send size={14} /> Submissions
       </button>
+      <button type="button" className={view === "weeks" ? "active" : undefined} onClick={() => setView("weeks")}>
+        <CalendarRange size={14} /> Weekly report
+      </button>
     </div>
   );
+  if (view === "weeks")
+    return (
+      <div className="flex flex-col gap-4">
+        {viewTabs}
+        <WeeklyReport names={rows.map((r) => r.name)} tracker={tracker} pipeline={pipeline} signedIn={signedIn} />
+      </div>
+    );
   if (view === "subs")
     return (
       <div className="flex flex-col gap-4">

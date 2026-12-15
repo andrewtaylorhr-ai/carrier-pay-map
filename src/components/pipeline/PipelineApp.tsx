@@ -34,7 +34,7 @@ const RANGES: [Range, string][] = [
 ];
 
 const timeFmt = new Intl.DateTimeFormat("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const when = (iso: string) => `${timeFmt.format(new Date(iso))} CT`;
+export const when = (iso: string) => `${timeFmt.format(new Date(iso))} CT`;
 const addDays = (day: string, n: number) => {
   const d = new Date(`${day}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -577,10 +577,19 @@ function ShowPill({ d }: { d: PipelineDriver }) {
 
 // Hired first, then what the newest note says (DQ WH, No RC, No response…),
 // else where the driver got to
-function StatusPill({ d }: { d: PipelineDriver }) {
+// Where a driver stands: hired, else what the newest note says, else the stage.
+export function driverStatus(d: PipelineDriver): { text: string; color: string } {
   const last = allNotes(d).at(-1);
   const said = last && noteOutcome(last.text);
-  const [text, color] = d.hired.length ? ["Hired", "#22c55e"] : said ? [said.label, said.color] : d.dq.length ? ["DQ'd", "#ff6b6e"] : holdAfterDqp(d) ? ["On hold", "#f5b84a"] : d.dqp.length ? ["DQP scheduled", "#22c55e"] : d.followups.length ? [`${d.followups.length} follow-up${d.followups.length > 1 ? "s" : ""}`, "#60a5fa"] : ["Submitted", "#f5b84a"];
+  const [text, color] = d.hired.length ? ["Hired", "#22c55e"] : said ? [said.label, said.color] : d.dq.length ? ["DQ'd", "#ff6b6e"] : holdAfterDqp(d) ? ["On hold", "#f5b84a"] : d.dqp.length ? ["DQP scheduled", "#22c55e"] : d.followups.length ? ["Follow-ups", "#60a5fa"] : ["Submitted", "#f5b84a"];
+  return { text, color };
+}
+
+export function StatusPill({ d }: { d: PipelineDriver }) {
+  const last = allNotes(d).at(-1);
+  const { color } = driverStatus(d);
+  const status = driverStatus(d).text;
+  const text = status === "Follow-ups" ? `${d.followups.length} follow-up${d.followups.length > 1 ? "s" : ""}` : status;
   return (
     <span
       className="text-[10.5px] font-semibold px-2 py-px rounded-full border whitespace-nowrap"

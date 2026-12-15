@@ -2,9 +2,10 @@
 
 // Submissions per recruiter, week by week (Monday to Sunday, the same numbers
 // as the Daily Tracker). Click a number to see those drivers and where each
-// of them stands now. Rows can be sorted by a column, dragged into your own
+// of them stands now (in a pop-up). Rows can be sorted by a column, dragged into your own
 // order and given a color; the order and colors are kept with Performance.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, ChevronLeft, ChevronRight, GripVertical, X } from "lucide-react";
 import { allNotes, dayOf, submissionsByDay, todayDay, type Pipeline, type PipelineDriver } from "@/lib/pipeline";
 import { withEmailSubs, type TrackerData, type TrackerRow } from "@/lib/tracker";
@@ -329,8 +330,22 @@ function SubmissionsDetail({
   }, [drivers]);
   const typed = pick.count - drivers.length;
 
-  return (
-    <div className="rounded-xl border border-[var(--cpm-border)] bg-[var(--cpm-panel)]">
+  // Esc closes it
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${pick.name}'s submissions`}
+      onClick={(e) => e.stopPropagation()}
+      className="w-full max-w-[1100px] max-h-[88vh] flex flex-col rounded-xl border border-[var(--cpm-border-strong)] bg-[var(--cpm-bg)] shadow-2xl"
+    >
       <div className="flex items-start gap-3 px-4 py-3 border-b border-[var(--cpm-border)]">
         <div className="flex-1 min-w-0">
           <div className="text-[15px] font-bold text-[var(--cpm-text)]">
@@ -367,9 +382,9 @@ function SubmissionsDetail({
         </button>
       </div>
       {drivers.length ? (
-        <div className="overflow-x-auto">
+        <div className="overflow-auto flex-1 min-h-0">
           <table className="w-full text-[13px] border-collapse">
-            <thead>
+            <thead className="sticky top-0 z-10 bg-[var(--cpm-bg)]">
               <tr className="text-[10.5px] uppercase tracking-wider text-[var(--cpm-text-faint)] text-left">
                 <th className="px-4 py-2 font-semibold">Driver</th>
                 <th className="px-3 py-2 font-semibold">Carrier</th>
@@ -394,6 +409,8 @@ function SubmissionsDetail({
         </div>
       )}
     </div>
+    </div>,
+    document.body
   );
 }
 

@@ -390,7 +390,7 @@ function SubmissionsDetail({
                 <th className="px-3 py-2 font-semibold">Carrier</th>
                 <th className="px-3 py-2 font-semibold">Submitted</th>
                 <th className="px-3 py-2 font-semibold">Status</th>
-                <th className="px-3 py-2 font-semibold">Every update, oldest first</th>
+                <th className="px-3 py-2 font-semibold">Latest note · click a driver for the whole conversation</th>
               </tr>
             </thead>
             <tbody>
@@ -415,41 +415,65 @@ function SubmissionsDetail({
 }
 
 function DriverRow({ d }: { d: PipelineDriver }) {
+  const [open, setOpen] = useState(false);
   const notes = allNotes(d);
+  const last = notes.at(-1);
   return (
-    <tr className="border-t border-[var(--cpm-border)] align-top">
-      <td className="px-4 py-2.5 font-semibold text-[var(--cpm-text)] whitespace-nowrap">{d.name}</td>
-      <td className="px-3 py-2.5 text-[var(--cpm-text-dim)] whitespace-nowrap">{d.carrier}</td>
-      <td className="px-3 py-2.5 text-[var(--cpm-text-dim)] whitespace-nowrap">{when(d.at)}</td>
-      <td className="px-3 py-2.5">
-        <StatusPill d={d} />
-      </td>
-      <td className="px-3 py-2.5 text-[12.5px] text-[var(--cpm-text-dim)] min-w-[360px]">
-        <ol className="flex flex-col gap-1.5 border-l border-[var(--cpm-border-strong)] pl-3">
-          {d.message && (
-            <li>
-              <span className="text-[var(--cpm-text-faint)]">{when(d.at)} · Submitted · </span>
-              {d.message}
-            </li>
+    <>
+      <tr className={`border-t border-[var(--cpm-border)] align-top cursor-pointer hover:bg-[var(--cpm-panel-alt)] ${open ? "bg-[var(--cpm-panel-alt)]" : ""}`} onClick={() => setOpen(!open)} title={open ? "Hide the conversation" : "Open the whole conversation"}>
+        <td className="px-4 py-2 font-semibold text-[var(--cpm-text)] whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5">
+            <ChevronDown size={13} className={`text-[var(--cpm-text-faint)] transition-transform ${open ? "" : "-rotate-90"}`} />
+            {d.name}
+          </span>
+        </td>
+        <td className="px-3 py-2 text-[var(--cpm-text-dim)] whitespace-nowrap">{d.carrier}</td>
+        <td className="px-3 py-2 text-[var(--cpm-text-dim)] whitespace-nowrap">{when(d.at)}</td>
+        <td className="px-3 py-2">
+          <StatusPill d={d} />
+        </td>
+        <td className="px-3 py-2 text-[12px] text-[var(--cpm-text-dim)] min-w-[260px]">
+          {last ? (
+            <>
+              <span className="text-[var(--cpm-text-faint)]">{when(last.at)} · </span>
+              {last.text}
+              {notes.length > 1 && <span className="text-[var(--cpm-text-faint)]"> · {notes.length} updates</span>}
+            </>
+          ) : (
+            <span className="text-[var(--cpm-text-faint)]">No reply yet</span>
           )}
-          {notes.map((n) => {
-            const said = noteOutcome(n.text);
-            return (
-              <li key={n.id} className="relative">
-                <span className="absolute -left-[16.5px] top-[5px] w-2 h-2 rounded-full" style={{ background: said?.color ?? "var(--cpm-text-faint)" }} />
-                <span className="text-[var(--cpm-text-faint)]">{when(n.at)} · </span>
-                {said && (
-                  <b className="font-semibold" style={{ color: said.color }}>
-                    {said.label} ·{" "}
-                  </b>
-                )}
-                <span className="text-[var(--cpm-text)]">{n.text}</span>
+        </td>
+      </tr>
+      {open && (
+        <tr className="bg-[var(--cpm-panel-alt)]">
+          <td />
+          <td colSpan={4} className="px-3 pb-3 pt-1 text-[12.5px] text-[var(--cpm-text-dim)]">
+            <ol className="flex flex-col gap-1.5 border-l border-[var(--cpm-border-strong)] pl-3">
+              <li>
+                <span className="text-[var(--cpm-text-faint)]">{when(d.at)} · </span>
+                <b className="font-semibold text-[#f5b84a]">Submitted · </b>
+                <span className="text-[var(--cpm-text)]">{d.message || "—"}</span>
               </li>
-            );
-          })}
-          {!notes.length && <li className="text-[var(--cpm-text-faint)]">No reply from the carrier yet</li>}
-        </ol>
-      </td>
-    </tr>
+              {notes.map((n) => {
+                const said = noteOutcome(n.text);
+                return (
+                  <li key={n.id} className="relative">
+                    <span className="absolute -left-[16.5px] top-[5px] w-2 h-2 rounded-full" style={{ background: said?.color ?? "var(--cpm-text-faint)" }} />
+                    <span className="text-[var(--cpm-text-faint)]">{when(n.at)} · </span>
+                    {said && (
+                      <b className="font-semibold" style={{ color: said.color }}>
+                        {said.label} ·{" "}
+                      </b>
+                    )}
+                    <span className="text-[var(--cpm-text)]">{n.text}</span>
+                  </li>
+                );
+              })}
+              {!notes.length && <li className="text-[var(--cpm-text-faint)]">No reply from the carrier yet</li>}
+            </ol>
+          </td>
+        </tr>
+      )}
+    </>
   );
 }

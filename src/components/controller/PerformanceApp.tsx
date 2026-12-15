@@ -12,7 +12,7 @@ import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
 import { buildMonthReport, pct, rate, type RecruiterMonth } from "@/lib/monthly-report";
 import { todayDay } from "@/lib/pipeline";
 import { SubmissionsWeek } from "./SubmissionsWeek";
-import { WeeklyReport } from "./WeeklyReport";
+import { WeeklyReport, type WeeklyLook } from "./WeeklyReport";
 import { EMPTY_TRACKER, monthLabel, shiftMonth, toMondayWeeks, type TrackerData } from "@/lib/tracker";
 
 export const PERFORMANCE_KEY = "cdlPayMapPerformance";
@@ -36,6 +36,7 @@ export interface PerformanceData {
   levels: Record<string, Record<string, Level>>; // month -> recruiter -> level set by hand
   notes: Record<string, PerfNote[]>; // recruiter -> notes, newest first
   management?: string[]; // on the roster but not recruiters; left out of the levels
+  weekly?: WeeklyLook; // the Weekly report's own row order and row colors
 }
 export const EMPTY_PERFORMANCE: PerformanceData = { levels: {}, notes: {} };
 
@@ -185,7 +186,14 @@ export function PerformanceApp() {
     return (
       <div className="flex flex-col gap-4">
         {viewTabs}
-        <WeeklyReport names={rows.map((r) => r.name)} tracker={tracker} pipeline={pipeline} signedIn={signedIn} />
+        <WeeklyReport
+          names={rows.map((r) => r.name)}
+          tracker={tracker}
+          pipeline={pipeline}
+          signedIn={signedIn}
+          look={perf.weekly ?? { order: [], colors: {} }}
+          setLook={(fn) => setPerf((p) => ({ ...p, weekly: fn(p.weekly ?? { order: [], colors: {} }) }))}
+        />
       </div>
     );
   if (view === "subs")

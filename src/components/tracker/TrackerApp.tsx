@@ -251,6 +251,21 @@ export function TrackerApp() {
   const colSum = (fn: (r: TrackerRow | undefined) => number) => ordered.reduce((n, name) => n + fn(rows[name]), 0);
   const grandSubs = colSum(totalSubs);
   const grandHires = colSum(totalHires);
+  // TOTAL row hover: every driver behind the days' totals, grouped by recruiter
+  const totalTitle = (ds: number[]) =>
+    ordered
+      .flatMap((name) => {
+        const r = rows[name];
+        const email = ds.flatMap((d) => dayEmail(name, d));
+        const typed = (r?.subNotes ? Object.values(r.subNotes).flat() : []).filter((n) => ds.includes(n.day));
+        const total = ds.reduce((n, d) => n + (r?.sub?.[d] ?? 0), 0);
+        const listed = email.length + typed.length;
+        if (!total && !listed) return [];
+        const missing = total > listed ? `\n  ${total - listed} without a name` : "";
+        const lines = listed ? `\n  ${subsTitle(ym, email, typed).split("\n").join("\n  ")}` : "";
+        return [`${name} (${Math.max(total, listed)})${lines}${missing}`];
+      })
+      .join("\n") || undefined;
 
   const pick = (name: string, e: MouseEvent) => {
     if (e.shiftKey && anchor.current && ordered.includes(anchor.current)) {
@@ -614,9 +629,11 @@ export function TrackerApp() {
                   {weeks.map((w) => (
                     <Fragment key={w.idx}>
                       {w.days.map((d) => (
-                        <td key={d}>{colSum((r) => r?.sub?.[d] ?? 0)}</td>
+                        <td key={d} title={totalTitle([d])}>
+                          {colSum((r) => r?.sub?.[d] ?? 0)}
+                        </td>
                       ))}
-                      <td>{colSum((r) => weekSubs(r, w))}</td>
+                      <td title={totalTitle(w.days)}>{colSum((r) => weekSubs(r, w))}</td>
                       <td>{colSum((r) => r?.hire?.[w.idx] ?? 0)}</td>
                     </Fragment>
                   ))}

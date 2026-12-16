@@ -251,21 +251,31 @@ export function TrackerApp() {
   const colSum = (fn: (r: TrackerRow | undefined) => number) => ordered.reduce((n, name) => n + fn(rows[name]), 0);
   const grandSubs = colSum(totalSubs);
   const grandHires = colSum(totalHires);
-  // TOTAL row hover: every driver behind the days' totals, grouped by recruiter
+  // TOTAL row: every driver behind the days' totals, grouped by recruiter
+  const totalGroups = (ds: number[]) =>
+    ordered.flatMap((name) => {
+      const r = rows[name];
+      const email = ds.flatMap((d) => dayEmail(name, d));
+      const typed = (r?.subNotes ? Object.values(r.subNotes).flat() : []).filter((n) => ds.includes(n.day));
+      const total = ds.reduce((n, d) => n + (r?.sub?.[d] ?? 0), 0);
+      const listed = email.length + typed.length;
+      if (!total && !listed) return [];
+      const drivers = [
+        ...email.map((e) => ({ driver: e.name || "(no name)", carrier: e.carrier || "—", day: e.day })),
+        ...typed.map((n) => ({ driver: n.driver.trim() || "(no name)", carrier: n.company.trim() || "—", day: n.day })),
+      ].sort((a, b) => a.day - b.day);
+      return [{ name, count: Math.max(total, listed), drivers, unnamed: Math.max(0, total - listed) }];
+    });
   const totalTitle = (ds: number[]) =>
-    ordered
-      .flatMap((name) => {
-        const r = rows[name];
-        const email = ds.flatMap((d) => dayEmail(name, d));
-        const typed = (r?.subNotes ? Object.values(r.subNotes).flat() : []).filter((n) => ds.includes(n.day));
-        const total = ds.reduce((n, d) => n + (r?.sub?.[d] ?? 0), 0);
-        const listed = email.length + typed.length;
-        if (!total && !listed) return [];
-        const missing = total > listed ? `\n  ${total - listed} without a name` : "";
-        const lines = listed ? `\n  ${subsTitle(ym, email, typed).split("\n").join("\n  ")}` : "";
-        return [`${name} (${Math.max(total, listed)})${lines}${missing}`];
-      })
+    totalGroups(ds)
+      .map((g) => `${g.name} (${g.count})${g.drivers.map((x) => `\n  ${x.driver} · ${x.carrier} · ${dayLabel(ym, x.day)}`).join("")}${g.unnamed ? `\n  ${g.unnamed} without a name` : ""}`)
       .join("\n") || undefined;
+  const [totalPick, setTotalPick] = useState<{ days: number[]; label: string } | null>(null);
+  const pickTotal = (days: number[], label: string) => setTotalPick((p) => (p?.label === label ? null : { days, label }));
+  const totalRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (totalPick) totalRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [totalPick]);
 
   const pick = (name: string, e: MouseEvent) => {
     if (e.shiftKey && anchor.current && ordered.includes(anchor.current)) {
@@ -629,11 +639,24 @@ export function TrackerApp() {
                   {weeks.map((w) => (
                     <Fragment key={w.idx}>
                       {w.days.map((d) => (
-                        <td key={d} title={totalTitle([d])}>
+                        <td
+                          key={d}
+                          title={totalTitle([d])}
+                          className="cursor-pointer hover:brightness-150"
+                          style={totalPick?.label === `${weekdayShort(ym, d)} ${dayLabel(ym, d)}` ? { boxShadow: "inset 0 0 0 2px var(--cpm-accent)" } : undefined}
+                          onClick={() => pickTotal([d], `${weekdayShort(ym, d)} ${dayLabel(ym, d)}`)}
+                        >
                           {colSum((r) => r?.sub?.[d] ?? 0)}
                         </td>
                       ))}
-                      <td title={totalTitle(w.days)}>{colSum((r) => weekSubs(r, w))}</td>
+                      <td
+                        title={totalTitle(w.days)}
+                        className="cursor-pointer hover:brightness-150"
+                        style={totalPick?.label === `Week ${w.idx + 1}` ? { boxShadow: "inset 0 0 0 2px var(--cpm-accent)" } : undefined}
+                        onClick={() => pickTotal(w.days, `Week ${w.idx + 1}`)}
+                      >
+                        {colSum((r) => weekSubs(r, w))}
+                      </td>
                       <td>{colSum((r) => r?.hire?.[w.idx] ?? 0)}</td>
                     </Fragment>
                   ))}
@@ -742,6 +765,45 @@ export function TrackerApp() {
           )}
         </div>
       )}
+
+      {tab === "subs" && totalPick && (() => {
+        const groups = totalGroups(totalPick.days);
+        const n = groups.reduce((s, g) => s + g.count, 0);
+        return (
+          <div ref={totalRef} className="rounded-[10px] border border-[var(--cpm-border)] bg-[var(--cpm-panel)]">
+            <div className="px-4 py-2.5 border-b border-[var(--cpm-border)] flex items-center gap-3">
+              <h3 className="text-[14px] font-bold text-[var(--cpm-text)]">
+                Submitted · {totalPick.label} · {n}
+              </h3>
+              <button type="button" className="ml-auto text-[var(--cpm-text-faint)] hover:text-[var(--cpm-text)]" onClick={() => setTotalPick(null)} aria-label="Close">
+                <X size={16} />
+              </button>
+            </div>
+            {!groups.length ? (
+              <div className="px-4 py-3 text-[12.5px] text-[var(--cpm-text-dim)]">No submissions.</div>
+            ) : (
+              <ul className="divide-y divide-[var(--cpm-border)]">
+                {groups.map((g) => (
+                  <li key={g.name} className="px-4 py-2 flex items-start gap-3 text-[12.5px]">
+                    <span className="font-bold min-w-[160px] text-[var(--cpm-text)]">
+                      {g.name} <span className="text-[#60a5fa]">({g.count})</span>
+                    </span>
+                    <span className="flex flex-col gap-0.5 text-[var(--cpm-text-dim)]">
+                      {g.drivers.map((x, i) => (
+                        <span key={i}>
+                          <span className="font-semibold text-[var(--cpm-text)]">{x.driver}</span> · {x.carrier}
+                          {totalPick.days.length > 1 ? ` · ${weekdayShort(ym, x.day)} ${dayLabel(ym, x.day)}` : ""}
+                        </span>
+                      ))}
+                      {g.unnamed > 0 && <span className="text-[#eab308]">{g.unnamed} without a name — click the note on that recruiter&apos;s cell to add them</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })()}
 
       {noteAt?.kind === "sub" && noteAt.day != null && weeks[noteAt.week] && (() => {
         // one day's drivers; typed ones are kept with the rest of their week

@@ -432,7 +432,7 @@ export function TrackerApp() {
           <button type="button" className={`ghostBtn${headOpen ? " active" : ""}`} onClick={() => setHeadOpen((o) => !o)}>
             <Palette size={14} /> Header colors
           </button>
-          <button type="button" className="primaryBtn" onClick={() => exportTrackerToExcel(ym, ordered, rows, attNames)}>
+          <button type="button" className="primaryBtn" onClick={() => exportTrackerToExcel(ym, ordered, rows, attNames, dayEmail)}>
             <Download size={14} /> Download Excel
           </button>
         </div>

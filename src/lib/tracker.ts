@@ -223,7 +223,14 @@ const headLabel = (ym: string, d: number) => {
 };
 
 // attNames: the Attendance sheet's rows (the recruiters plus anyone in training)
-export function exportTrackerToExcel(ym: string, recruiters: string[], rows: Record<string, TrackerRow>, attNames = recruiters) {
+// dayEmail: the drivers the submission emails list for a recruiter on a day
+export function exportTrackerToExcel(
+  ym: string,
+  recruiters: string[],
+  rows: Record<string, TrackerRow>,
+  attNames = recruiters,
+  dayEmail: (name: string, d: number) => { name?: string; carrier?: string }[] = () => []
+) {
   const weeks = monthWeeks(ym);
   const subHead = ["Recruiter", "DQP", "at DQP", "Hire"];
   weeks.forEach((w) => {
@@ -261,10 +268,27 @@ export function exportTrackerToExcel(ym: string, recruiters: string[], rows: Rec
     weeks.flatMap((w) => (rows[name]?.hireNotes?.[w.idx] ?? []).map((n) => [name, n.driver, n.company, n.kind ?? "", n.account ?? "", n.state ?? "", dayLabel(ym, n.day)]))
   );
 
+  // one line per submitted driver: from the emails, then typed by hand, then any count left without a name
+  const subDriverRows = days.flatMap((d) =>
+    recruiters.flatMap((name) => {
+      const r = rows[name];
+      const email = dayEmail(name, d).map((e) => [headLabel(ym, d), name, e.name || "(no name)", e.carrier || "", "Email"]);
+      const typed = Object.values(r?.subNotes ?? {})
+        .flat()
+        .filter((n) => n.day === d)
+        .map((n) => [headLabel(ym, d), name, n.driver.trim() || "(no name)", n.company.trim(), "Typed"]);
+      const unnamed = (r?.sub?.[d] ?? 0) - email.length - typed.length;
+      return [...email, ...typed, ...(unnamed > 0 ? [[headLabel(ym, d), name, `${unnamed} without a name`, "", ""]] : [])];
+    })
+  );
+
   const wb = XLSX.utils.book_new();
   const ws1 = XLSX.utils.aoa_to_sheet([subHead, ...subRows]);
   ws1["!cols"] = [{ wch: 22 }];
   XLSX.utils.book_append_sheet(wb, ws1, "Submissions & Hires");
+  const ws5 = XLSX.utils.aoa_to_sheet([["Day", "Recruiter", "Driver", "Carrier", "From"], ...subDriverRows]);
+  ws5["!cols"] = [{ wch: 18 }, { wch: 22 }, { wch: 28 }, { wch: 18 }, { wch: 8 }];
+  XLSX.utils.book_append_sheet(wb, ws5, "Submitted drivers");
   const ws2 = XLSX.utils.aoa_to_sheet([attHead, ...attRows]);
   ws2["!cols"] = [{ wch: 22 }];
   XLSX.utils.book_append_sheet(wb, ws2, "Attendance");

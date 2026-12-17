@@ -70,6 +70,7 @@ export function PipelineApp() {
   const [range, setRange] = useState<Range>("week");
   const [team, setTeam] = useState<RecruiterTeam | "">("");
   const [who, setWho] = useState("");
+  const [carrier, setCarrier] = useState("");
   const [q, setQ] = useState("");
   const [panel, setPanel] = useState<"" | "names" | "setup">("");
   const [noFollowUp, setNoFollowUp] = useState(false);
@@ -86,7 +87,22 @@ export function PipelineApp() {
   const pick = (d: PipelineDriver) =>
     (!who || d.recruiter === who) &&
     (!team || (d.recruiter && getRecruiterTeam(d.recruiter) === team)) &&
+    (!carrier || (d.carrier ?? "").trim().toLowerCase() === carrier) &&
     (!query || `${d.name} ${d.carrier} ${d.emailRecruiter}`.toLowerCase().includes(query));
+
+  // every carrier seen in the emails, busiest first, for the carrier filter
+  const carriers = useMemo(() => {
+    const m = new Map<string, { name: string; n: number }>();
+    pipeline.drivers.forEach((d) => {
+      const name = (d.carrier ?? "").trim();
+      if (!name) return;
+      const k = name.toLowerCase();
+      const c = m.get(k);
+      if (c) c.n++;
+      else m.set(k, { name, n: 1 });
+    });
+    return [...m.entries()].sort((a, b) => b[1].n - a[1].n);
+  }, [pipeline.drivers]);
 
   const people = pipeline.drivers.filter(pick);
   const subs = people.filter((d) => inRange(d.at));
@@ -273,6 +289,14 @@ export function PipelineApp() {
           {recruiters.map((r) => (
             <option key={r} value={r}>
               {r}
+            </option>
+          ))}
+        </select>
+        <select className={input} value={carrier} onChange={(e) => setCarrier(e.target.value)} aria-label="Carrier">
+          <option value="">All carriers</option>
+          {carriers.map(([k, c]) => (
+            <option key={k} value={k}>
+              {c.name}
             </option>
           ))}
         </select>

@@ -51,6 +51,19 @@ export function maskPrivate(s: string): string {
     .replace(/(\+?1[\s.-]?)?\(?\b\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/g, "[phone]");
 }
 
+// The account the driver was submitted to, from the recruiter message:
+// "Account - Walmart - Arcadia, FL - Pay …", "Applied For: Local Intermodal -
+// Montebello, CA - Pay …", "Run: MNE Hammond, IN", else a JB Hunt job number.
+const ACCOUNT_RE =
+  /(?:\baccount(?:\s*name)?|\bapplied for|\brun)\s*[:\-–—]\s*(.+?)(?=\s*[-–—]?\s*\b(?:pay|home ?time|schedule|app(?:lication)?|confirmation|when|recruiter|job|experience|scheduler)\b|$)/i;
+export function accountOf(message: string): string {
+  const m = message.replace(/\s+/g, " ").match(ACCOUNT_RE);
+  const a = m?.[1].replace(/^[\s\-–—:]+|[\s\-–—:,]+$/g, "");
+  if (a) return a.slice(0, 80);
+  const job = message.match(/\bjob\s*(?:number|#|no\.?)\s*[:\-–]?\s*(\d{3,})/i);
+  return job ? `Job #${job[1]}` : "";
+}
+
 const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: PIPELINE_TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 // "YYYY-MM-DD" in US Central time
 export const dayOf = (iso: string) => dayFmt.format(new Date(iso));
@@ -197,6 +210,7 @@ export interface PipelineDriver {
   id: string; // the submission email's id
   name: string;
   carrier: string;
+  account: string; // from the recruiter message, "" if it names none
   recruiter: string | null; // roster name
   emailRecruiter: string; // as written in the email
   at: string; // submitted
@@ -243,6 +257,7 @@ export function buildPipeline(inbox: PipelineInbox, settings: PipelineSettings, 
       emailRecruiter: e.recruiter?.trim() ?? "",
       at: e.at,
       message: maskPrivate(e.message ?? ""),
+      account: accountOf(e.message ?? ""),
       followups: [],
       dqp: [],
       dq: [],

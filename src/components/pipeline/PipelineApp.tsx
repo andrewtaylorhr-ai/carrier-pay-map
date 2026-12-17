@@ -88,7 +88,7 @@ export function PipelineApp() {
     (!who || d.recruiter === who) &&
     (!team || (d.recruiter && getRecruiterTeam(d.recruiter) === team)) &&
     (!carrier || (d.carrier ?? "").trim().toLowerCase() === carrier) &&
-    (!query || `${d.name} ${d.carrier} ${d.emailRecruiter}`.toLowerCase().includes(query));
+    (!query || `${d.name} ${d.carrier} ${d.account} ${d.emailRecruiter}`.toLowerCase().includes(query));
 
   // every carrier seen in the emails, busiest first, for the carrier filter
   const carriers = useMemo(() => {
@@ -300,7 +300,7 @@ export function PipelineApp() {
             </option>
           ))}
         </select>
-        <input className={`${input} w-[200px]`} placeholder="Search driver or carrier…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className={`${input} w-[200px]`} placeholder="Search driver, carrier or account…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
       {tab === "grid" && (
@@ -369,6 +369,7 @@ export function PipelineApp() {
               <tr>
                 <th className={th}>Driver</th>
                 <th className={th}>Carrier</th>
+                <th className={th}>Account</th>
                 <th className={th}>Recruiter</th>
                 <th className={th}>Step</th>
                 <th className={th}>Submitted</th>
@@ -389,6 +390,8 @@ export function PipelineApp() {
                     <tr className="cursor-pointer hover:bg-[var(--cpm-panel-alt)]" onClick={() => setOpen(isOpen ? null : `f${d.key}`)}>
                       <td className={`${td} font-semibold`}>{d.name}</td>
                       <td className={td}>{d.carrier || "—"}</td>
+                <td className={`${td} text-[var(--cpm-text-dim)]`}>{d.account || "—"}</td>
+                      <td className={`${td} text-[var(--cpm-text-dim)]`}>{d.account || "—"}</td>
                       <td className={td}>{recruiterCell(d)}</td>
                       <td className={`${td} whitespace-nowrap`}>
                         {st ? (
@@ -411,7 +414,7 @@ export function PipelineApp() {
                     </tr>
                     {isOpen && notes.length > 0 && (
                       <tr className="bg-[var(--cpm-panel-alt)]">
-                        <td colSpan={8} className="px-4 py-2">
+                        <td colSpan={9} className="px-4 py-2">
                           <ol className="flex flex-col gap-1.5">
                             {notes.map((f, i) => (
                               <li key={f.id} className="text-[12px] text-[var(--cpm-text-dim)]">
@@ -807,7 +810,7 @@ function DriverTable({
   onHide: (id: string, what: string) => void;
   showCol?: boolean; // did the driver show up to their DQP
 }) {
-  const cols = showCol ? 8 : 7;
+  const cols = showCol ? 9 : 8;
   return (
     <Table empty={!drivers.length} emptyText={emptyText}>
       <thead>
@@ -815,6 +818,7 @@ function DriverTable({
           <th className={th}>Submitted</th>
           <th className={th}>Driver</th>
           <th className={th}>Carrier</th>
+          <th className={th}>Account</th>
           <th className={th}>Recruiter</th>
           <th className={th}>Status</th>
           {showCol && <th className={th}>Show</th>}

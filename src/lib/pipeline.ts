@@ -23,6 +23,9 @@ export interface PipelineEvent {
   at: string; // ISO time the email arrived
   driver?: string; // submissions: the Name field; notes: the name in the subject
   carrier?: string;
+  account?: string; // submissions: the Account line, if the email has one
+  phone?: string; // submissions: the driver's phone
+  email?: string; // submissions: the driver's email
   recruiter?: string; // as written in the email
   message?: string; // Recruiter Message, or the newest note of a follow-up / DQP email
   subject?: string;
@@ -210,7 +213,9 @@ export interface PipelineDriver {
   id: string; // the submission email's id
   name: string;
   carrier: string;
-  account: string; // from the recruiter message, "" if it names none
+  account: string; // the email's Account line, else from the recruiter message
+  phone: string;
+  email: string;
   recruiter: string | null; // roster name
   emailRecruiter: string; // as written in the email
   at: string; // submitted
@@ -257,7 +262,9 @@ export function buildPipeline(inbox: PipelineInbox, settings: PipelineSettings, 
       emailRecruiter: e.recruiter?.trim() ?? "",
       at: e.at,
       message: maskPrivate(e.message ?? ""),
-      account: accountOf(e.message ?? ""),
+      account: e.account?.trim() || accountOf(e.message ?? ""),
+      phone: e.phone?.trim() ?? "",
+      email: e.email?.trim() ?? "",
       followups: [],
       dqp: [],
       dq: [],

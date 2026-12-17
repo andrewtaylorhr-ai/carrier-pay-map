@@ -32,6 +32,9 @@ type Row = {
   driver: string | null;
   carrier: string | null;
   recruiter: string | null;
+  account?: string | null; // these three were added later (pipeline_events.sql)
+  phone?: string | null;
+  email?: string | null;
   subject: string | null;
   message: string | null;
   created_at: string;
@@ -58,6 +61,9 @@ function toEvent(r: Row): PipelineEvent {
     driver: r.driver ?? undefined,
     carrier: r.carrier ?? undefined,
     recruiter: r.recruiter ?? undefined,
+    account: r.account ?? undefined,
+    phone: r.phone ?? undefined,
+    email: r.email ?? undefined,
     subject: r.subject ?? undefined,
     message: r.message ?? undefined,
   };
@@ -125,7 +131,7 @@ async function refresh() {
     for (let offset = 0; ; offset += PAGE) {
       let q = sb()
         .from(TABLE)
-        .select("id,type,at,driver,carrier,recruiter,subject,message,created_at")
+        .select("*") // every column, so the page works before and after the added ones
         .order("created_at")
         .order("id")
         .range(offset, offset + PAGE - 1);

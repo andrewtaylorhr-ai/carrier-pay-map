@@ -24,3 +24,13 @@ drop policy if exists "signed in can read" on public.pipeline_events;
 create policy "signed in can read" on public.pipeline_events for select to authenticated using (true);
 drop policy if exists "signed in can add" on public.pipeline_events;
 create policy "signed in can add" on public.pipeline_events for insert to authenticated with check (true);
+
+-- Added later: the account, phone and email from each submission email. The
+-- script fills them in for new emails, and backfillDetails() for older ones
+-- (it updates the rows and bumps created_at so every browser downloads them again).
+alter table public.pipeline_events add column if not exists account text;
+alter table public.pipeline_events add column if not exists phone text;
+alter table public.pipeline_events add column if not exists email text;
+grant update on public.pipeline_events to authenticated;
+drop policy if exists "signed in can update" on public.pipeline_events;
+create policy "signed in can update" on public.pipeline_events for update to authenticated using (true) with check (true);

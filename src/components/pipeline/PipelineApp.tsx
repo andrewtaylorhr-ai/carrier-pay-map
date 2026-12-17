@@ -88,7 +88,7 @@ export function PipelineApp() {
     (!who || d.recruiter === who) &&
     (!team || (d.recruiter && getRecruiterTeam(d.recruiter) === team)) &&
     (!carrier || (d.carrier ?? "").trim().toLowerCase() === carrier) &&
-    (!query || `${d.name} ${d.carrier} ${d.account} ${d.emailRecruiter}`.toLowerCase().includes(query));
+    (!query || `${d.name} ${d.carrier} ${d.account} ${d.phone} ${d.email} ${d.emailRecruiter}`.toLowerCase().includes(query));
 
   // every carrier seen in the emails, busiest first, for the carrier filter
   const carriers = useMemo(() => {
@@ -199,7 +199,7 @@ export function PipelineApp() {
             {inbox.updatedAt ? ` · last checked ${when(inbox.updatedAt)}` : ""}
           </span>
         ) : cloud.status === "signedOut" ? (
-          <span>Sign in with Manager sign-in (bottom left) to see the emails.</span>
+          <span>Sign in with Manager sign-in (open the menu, top left) to see the emails.</span>
         ) : waiting ? (
           <span>Loading the emails…</span>
         ) : (
@@ -388,9 +388,25 @@ export function PipelineApp() {
                 return (
                   <Fragment key={d.key}>
                     <tr className="cursor-pointer hover:bg-[var(--cpm-panel-alt)]" onClick={() => setOpen(isOpen ? null : `f${d.key}`)}>
-                      <td className={`${td} font-semibold`}>{d.name}</td>
+                      <td className={`${td} font-semibold`}>
+                  {d.name}
+                  {(d.phone || d.email) && (
+                    <div className="text-[11.5px] font-normal text-[var(--cpm-text-dim)] whitespace-nowrap">
+                      {d.phone && (
+                        <a href={`tel:${d.phone}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
+                          {d.phone}
+                        </a>
+                      )}
+                      {d.phone && d.email && " · "}
+                      {d.email && (
+                        <a href={`mailto:${d.email}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
+                          {d.email}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </td>
                       <td className={td}>{d.carrier || "—"}</td>
-                <td className={`${td} text-[var(--cpm-text-dim)]`}>{d.account || "—"}</td>
                       <td className={`${td} text-[var(--cpm-text-dim)]`}>{d.account || "—"}</td>
                       <td className={td}>{recruiterCell(d)}</td>
                       <td className={`${td} whitespace-nowrap`}>
@@ -733,13 +749,18 @@ function SetupPanel({ onClose }: { onClose?: () => void }) {
       <div className="px-4 py-2.5 border-b border-[var(--cpm-border)] flex items-center gap-2">
         <h3 className="text-[14px] font-bold text-[var(--cpm-text)]">Gmail setup · once, about 10 minutes</h3>
         <span className="text-[11.5px] text-[var(--cpm-text-faint)]">
-          A small script in your Gmail reads the {PIPELINE_SENDER} emails every 10 minutes. It saves the driver&apos;s name, carrier, recruiter and message, never their phone or email.
+          A small script in your Gmail reads the {PIPELINE_SENDER} emails every 10 minutes. It saves the driver&apos;s name, carrier, account, phone, email, recruiter and message, never an SSN.
         </span>
         {onClose && (
           <button type="button" className="ml-auto text-[var(--cpm-text-faint)] hover:text-[var(--cpm-text)]" onClick={onClose} aria-label="Close">
             <X size={16} />
           </button>
         )}
+      </div>
+      <div className="mx-4 mt-3 rounded-lg border border-[var(--cpm-border)] px-3 py-2 text-[12px] text-[var(--cpm-text-dim)]">
+        <b className="text-[var(--cpm-text)]">Already set up?</b> To also save each driver&apos;s account, phone and email: run the newest{" "}
+        <code>supabase/pipeline_events.sql</code> in Supabase&apos;s SQL Editor first, then paste the new script over the old one in Code.gs, and run{" "}
+        <code>backfillDetails</code> until its log says &ldquo;done&rdquo; to fill in the drivers already saved.
       </div>
       <ol className="px-4 py-3 flex flex-col gap-2.5">
         <li className={step}>
@@ -834,8 +855,26 @@ function DriverTable({
             <Fragment key={d.key}>
               <tr className="cursor-pointer hover:bg-[var(--cpm-panel-alt)]" onClick={() => setOpen(isOpen ? null : `${prefix}${d.key}`)}>
                 <td className={`${td} whitespace-nowrap text-[var(--cpm-text-dim)]`}>{when(d.at)}</td>
-                <td className={`${td} font-semibold`}>{d.name}</td>
+                <td className={`${td} font-semibold`}>
+                  {d.name}
+                  {(d.phone || d.email) && (
+                    <div className="text-[11.5px] font-normal text-[var(--cpm-text-dim)] whitespace-nowrap">
+                      {d.phone && (
+                        <a href={`tel:${d.phone}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
+                          {d.phone}
+                        </a>
+                      )}
+                      {d.phone && d.email && " · "}
+                      {d.email && (
+                        <a href={`mailto:${d.email}`} onClick={(e) => e.stopPropagation()} className="hover:underline">
+                          {d.email}
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </td>
                 <td className={td}>{d.carrier || "—"}</td>
+                <td className={`${td} text-[var(--cpm-text-dim)]`}>{d.account || "—"}</td>
                 <td className={td}>{recruiterCell(d)}</td>
                 <td className={`${td} whitespace-nowrap`}>
                   <StatusPill d={d} />

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
-import { Building2, ClipboardList, FileBarChart, GraduationCap, Receipt, GripVertical, LayoutDashboard, Map, Route, Truck, UserCheck, Workflow } from "lucide-react";
+import { Building2, ClipboardList, Menu, X, FileBarChart, GraduationCap, Receipt, GripVertical, LayoutDashboard, Map, Route, Truck, UserCheck, Workflow } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
 import { STATEMENTS_OWNER } from "@/lib/statements";
@@ -42,6 +42,9 @@ export function Sidebar() {
   const [order, setOrder] = useLocalStorageState<string[]>("cpm_navOrder", []);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropAt, setDropAt] = useState<number | null>(null);
+  // The full menu stays out of the way until the menu button opens it; the
+  // page keeps only a thin strip of icons.
+  const [open, setOpen] = useState(false);
   const isOwner = useCloud().email.toLowerCase() === STATEMENTS_OWNER;
   const navItems = NAV_ITEMS.filter((n) => !n.ownerOnly || isOwner);
   const items = [
@@ -61,8 +64,45 @@ export function Sidebar() {
     setOrder(labels);
   };
 
+  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname?.startsWith(href) ?? false);
+
   return (
-    <aside className="w-[280px] shrink-0 sticky top-0 h-screen border-r border-[var(--cpm-border)] bg-[var(--cpm-panel-alt)] flex flex-col overflow-hidden">
+    <>
+    <aside className="w-[56px] shrink-0 sticky top-0 h-screen border-r border-[var(--cpm-border)] bg-[var(--cpm-panel-alt)] flex flex-col items-center gap-1 py-3">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        title="Open menu"
+        aria-label="Open menu"
+        className="grid place-items-center w-9 h-9 mb-2 rounded-lg bg-[var(--cpm-accent)] text-[var(--cpm-accent-ink)]"
+      >
+        <Menu size={18} strokeWidth={2.25} />
+      </button>
+      {items.map((item) =>
+        item.disabled ? null : (
+          <Link
+            key={item.label}
+            href={item.href}
+            title={item.label}
+            aria-label={item.label}
+            className={`grid place-items-center w-9 h-9 rounded-lg transition-colors ${
+              isActive(item.href)
+                ? "bg-[var(--cpm-panel)] text-[var(--cpm-accent)]"
+                : "text-[var(--cpm-text-dim)] hover:text-[var(--cpm-text)] hover:bg-[var(--cpm-panel)]"
+            }`}
+          >
+            <item.icon size={17} strokeWidth={2.25} />
+          </Link>
+        )
+      )}
+    </aside>
+    {open && <div className="fixed inset-0 z-40 bg-black/50" onClick={() => setOpen(false)} />}
+    <aside
+      className={`fixed left-0 top-0 z-50 w-[280px] h-screen border-r border-[var(--cpm-border)] bg-[var(--cpm-panel-alt)] flex flex-col overflow-hidden shadow-2xl transition-transform duration-200 ${
+        open ? "translate-x-0" : "-translate-x-full invisible"
+      }`}
+      onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+    >
       <div className="flex items-center gap-2 px-4 h-16 border-b border-[var(--cpm-border)] shrink-0">
         <div className="rounded-lg bg-[var(--cpm-accent)] p-1.5 text-[var(--cpm-accent-ink)] shrink-0">
           <Truck size={18} strokeWidth={2.25} />
@@ -75,6 +115,15 @@ export function Sidebar() {
             Drive talent. Build tomorrow.
           </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          title="Close menu"
+          aria-label="Close menu"
+          className="ml-auto p-1.5 rounded-lg text-[var(--cpm-text-dim)] hover:text-[var(--cpm-text)] hover:bg-[var(--cpm-panel)]"
+        >
+          <X size={16} />
+        </button>
       </div>
 
       <nav className="flex flex-col gap-0.5 px-2.5 py-3 shrink-0" onDragOver={(e) => dragging && e.preventDefault()}>
@@ -118,12 +167,13 @@ export function Sidebar() {
               </span>
             );
           }
-          const active = item.href === "/" ? pathname === "/" : pathname?.startsWith(item.href) ?? false;
+          const active = isActive(item.href);
           return (
             <Link
               key={item.label}
               href={item.href}
               {...dragProps}
+              onClick={() => setOpen(false)}
               title="Drag to move"
               className={`group flex items-center gap-2.5 px-3 h-9 rounded-lg text-[13px] font-semibold transition-colors ${dropLine} ${
                 dragging === item.label ? "opacity-40" : ""
@@ -172,5 +222,6 @@ export function Sidebar() {
 
       <AccountBox />
     </aside>
+    </>
   );
 }

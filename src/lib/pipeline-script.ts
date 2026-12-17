@@ -12,12 +12,14 @@ const SUPABASE_KEY = "sb_publishable_bVk_TFB4NbaYFwKXcitb1A_dJNUT4CJ";
 export const PIPELINE_SCRIPT = `// Driver Pipeline: Gmail -> Class A Recruiting app
 // Reads the ${PIPELINE_SENDER} emails and saves each one, once, for the
 // Driver Pipeline page (one row per email in the pipeline_events table).
-// Saves the driver's name, carrier, recruiter, date, the recruiter message and
-// the newest note of each "New message" / "Status update" email.
-// Never saves the driver's phone, email or SSN.
+// Saves the driver's name, carrier, account, phone, email, recruiter, date,
+// the recruiter message and the newest note of each "New message" /
+// "Status update" email. Never saves an SSN.
 //
 // Setup: Project Settings -> Script properties -> add PIPELINE_EMAIL and
 // PIPELINE_PASSWORD (the pipeline account made in Supabase), then run setup().
+// Updating from an older script: run backfillDetails() until it logs "done"
+// to add the account, phone and email to the emails already saved.
 
 const SUPABASE_URL = "${SUPABASE_URL}";
 const SUPABASE_KEY = "${SUPABASE_KEY}";
@@ -36,6 +38,43 @@ function setup() {
 // Run to see what the script reads from the last day. Saves nothing.
 function testRead() {
   scan_("newer_than:1d", new Set()).forEach((e) => Logger.log(JSON.stringify(e)));
+}
+
+// Fills in the account, phone and email of the submissions saved before the
+// script read them, a day at a time from today back FIRST_RUN_DAYS days. Run it
+// again until it logs "done" (each run stops after RUN_SECONDS). Bumping
+// created_at makes every browser download those rows again.
+function backfillDetails() {
+  const started = Date.now();
+  const props = PropertiesService.getScriptProperties();
+  const token = signIn_();
+  let to = Number(props.getProperty("DETAILS_TO")) || Date.now();
+  const oldest = Date.now() - FIRST_RUN_DAYS * 864e5;
+  const sec = (t) => Math.floor(t / 1000);
+  while (to > oldest && Date.now() - started < RUN_SECONDS * 1000) {
+    const from = to - 864e5;
+    const rows = scan_("after:" + sec(from) + " before:" + sec(to), new Set())
+      .filter((e) => e.type === "submission")
+      .map((e) => ({
+        id: e.id,
+        type: e.type,
+        at: e.at,
+        account: e.account || null,
+        phone: e.phone || null,
+        email: e.email || null,
+        created_at: new Date().toISOString(),
+      }));
+    if (rows.length)
+      UrlFetchApp.fetch(SUPABASE_URL + "/rest/v1/pipeline_events?on_conflict=id", {
+        method: "post",
+        contentType: "application/json",
+        headers: Object.assign(headers_(token), { Prefer: "resolution=merge-duplicates,return=minimal" }),
+        payload: JSON.stringify(rows),
+      });
+    to = from;
+    props.setProperty("DETAILS_TO", String(to));
+  }
+  Logger.log(to > oldest ? "read back to " + new Date(to).toDateString() + ", run again" : "done");
 }
 
 // Reads the new emails 3 hours at a time, then older ones a day at a time
@@ -121,6 +160,9 @@ function read_(m) {
     type: "submission",
     driver: name,
     carrier: field_(body, "Carrier"),
+    account: field_(body, "Account(?: name)?"),
+    phone: field_(body, "(?:Phone|Cell|Mobile)(?: number)?") || (body.match(PHONE_) || [""])[0],
+    email: field_(body, "E-?mail(?: address)?") || driverEmail_(body),
     recruiter: recruiter,
     message: msg ? mask_(msg[1].trim()).slice(0, 1000) : "",
   });
@@ -151,9 +193,17 @@ function note_(subject, body) {
   };
 }
 
-// "Name: John Smith" -> "John Smith"
+const PHONE_ = /(\\+?1[\\s.-]?)?\\(?\\b\\d{3}\\)?[\\s.-]?\\d{3}[\\s.-]?\\d{4}\\b/;
+
+// the first email address in the body that isn't ours
+function driverEmail_(body) {
+  const all = body.match(/[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+/g) || [];
+  return all.filter((a) => !/classarecruiting/i.test(a))[0] || "";
+}
+
+// "Name: John Smith" -> "John Smith", "Account - Walmart" -> "Walmart"
 function field_(body, label) {
-  const m = body.match(new RegExp("^\\\\s*\\\\*?" + label + "\\\\*?\\\\s*:\\\\s*(.+)$", "im"));
+  const m = body.match(new RegExp("^\\\\s*\\\\*?(?:" + label + ")\\\\*?\\\\s*(?::|\\\\s-)\\\\s*(.+)$", "im"));
   return m ? m[1].replace(/\\s+/g, " ").trim() : "";
 }
 
@@ -196,6 +246,9 @@ function insert_(token, events) {
     driver: e.driver || null,
     carrier: e.carrier || null,
     recruiter: e.recruiter || null,
+    account: e.account || null,
+    phone: e.phone || null,
+    email: e.email || null,
     subject: e.subject || null,
     message: e.message || null,
   }));

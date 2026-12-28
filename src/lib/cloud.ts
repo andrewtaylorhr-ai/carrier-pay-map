@@ -261,6 +261,8 @@ function leave(signedOut: boolean) {
   if (signedOut) {
     SHARED_KEYS.forEach((k) => localStorage.removeItem(k));
     localStorage.removeItem(SEEN_KEY);
+    // loaded here, not at the top: that module imports this one
+    void import("@/lib/pipeline-events").then((m) => m.clearPipelineRows());
   }
   setState({ status: "signedOut", email: "", message: "", pending: [] });
   announce(null);

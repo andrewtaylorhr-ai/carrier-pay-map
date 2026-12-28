@@ -22,5 +22,5 @@ export function usePipeline() {
     return { ...record, events: [...byId.values()] };
   }, [record, rows.events]);
   const pipeline = useMemo(() => buildPipeline(inbox, settings, recruiters), [inbox, settings, recruiters]);
-  return { inbox, loadingEmails: rows.loading, settings, setSettings, pipeline };
+  return { inbox, loadingEmails: rows.loading, emailsError: rows.error, settings, setSettings, pipeline };
 }

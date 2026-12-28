@@ -55,15 +55,8 @@ function backfillDetails() {
     const from = to - 864e5;
     const rows = scan_("after:" + sec(from) + " before:" + sec(to), new Set())
       .filter((e) => e.type === "submission")
-      .map((e) => ({
-        id: e.id,
-        type: e.type,
-        at: e.at,
-        account: e.account || null,
-        phone: e.phone || null,
-        email: e.email || null,
-        created_at: new Date().toISOString(),
-      }));
+      // the whole row: an email syncPipeline() hasn't saved yet is added here
+      .map((e) => Object.assign(row_(e), { created_at: new Date().toISOString() }));
     if (rows.length)
       UrlFetchApp.fetch(SUPABASE_URL + "/rest/v1/pipeline_events?on_conflict=id", {
         method: "post",
@@ -201,10 +194,15 @@ function driverEmail_(body) {
   return all.filter((a) => !/classarecruiting/i.test(a))[0] || "";
 }
 
-// "Name: John Smith" -> "John Smith", "Account - Walmart" -> "Walmart"
+// the start of another field's line
+const LABEL_ = /^(?:Name|Carrier|Account(?: name)?|(?:Phone|Cell|Mobile)(?: number)?|E-?mail(?: address)?|Recruiter(?: Message)?)\\s*\\*?\\s*:/i;
+
+// "Name: John Smith" -> "John Smith", "Account - Walmart" -> "Walmart". A field
+// left empty is "", not the line below it ("Account:" then "Phone: ...").
 function field_(body, label) {
   const m = body.match(new RegExp("^\\\\s*\\\\*?(?:" + label + ")\\\\*?\\\\s*(?::|\\\\s-)\\\\s*(.+)$", "im"));
-  return m ? m[1].replace(/\\s+/g, " ").trim() : "";
+  const v = m ? m[1].replace(/\\s+/g, " ").replace(/^[* ]+/, "").trim() : "";
+  return LABEL_.test(v) ? "" : v;
 }
 
 // phone numbers, emails and SSNs never leave Gmail
@@ -236,10 +234,9 @@ function load_(token) {
   return rows.length ? rows[0].value : null;
 }
 
-// Adds these emails as rows; ones already there are left as they are.
-function insert_(token, events) {
-  if (!events.length) return;
-  const rows = events.map((e) => ({
+// An email as a row of the table
+function row_(e) {
+  return {
     id: e.id,
     type: e.type,
     at: e.at,
@@ -251,7 +248,13 @@ function insert_(token, events) {
     email: e.email || null,
     subject: e.subject || null,
     message: e.message || null,
-  }));
+  };
+}
+
+// Adds these emails as rows; ones already there are left as they are.
+function insert_(token, events) {
+  if (!events.length) return;
+  const rows = events.map(row_);
   UrlFetchApp.fetch(SUPABASE_URL + "/rest/v1/pipeline_events?on_conflict=id", {
     method: "post",
     contentType: "application/json",

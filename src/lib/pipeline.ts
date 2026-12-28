@@ -6,7 +6,8 @@
 // (pipeline-events.ts); its progress is the shared key PIPELINE_INBOX_KEY.
 // Only that script writes them; the app only reads them. What the app's users
 // change here (recruiter names, removed emails) lives in PIPELINE_KEY.
-// Driver phone numbers and emails are never saved.
+// A submission's phone and email are saved in their own fields; any written
+// inside a message are masked.
 
 export const PIPELINE_INBOX_KEY = "cdlPayMapPipelineInbox";
 export const PIPELINE_KEY = "cdlPayMapPipeline";
@@ -103,7 +104,9 @@ export function rosterName(emailName: string | undefined, roster: string[], alia
 // "placed on a Security Hold", "30 Day Security Hold", "he is on hold"
 // "has been hired", "was hired and has dispatched", "You are all set to invoice!",
 // "Status changed from Pending to Hired"
-const HIRED_NOTE = /has been hired|\bwas hired\b|\bgot hired\b|\bset to invoice\b|status changed from [\w ]+? to hired\b/i;
+// but not "was hired by another company" / "got hired elsewhere"
+const HIRED_NOTE =
+  /\b(?:has been|was|got) hired\b(?! (?:elsewhere|somewhere else|(?:by|at|with|on with) (?:another|a different|some other|someone else)))|\bset to invoice\b|status changed from [\w ]+? to hired\b/i;
 const HOLD_NOTE = /\bsecurity hold\b|\b(?:is|was|been|placed|put|now) (?:on|under) (?:a )?hold\b/i;
 // "Unfortunately Swift has declined to move forward with this application"
 const DQ_NOTE =
@@ -118,6 +121,10 @@ const DQ_MORE =
 const isDqNote = (text: string) => DQ_NOTE.test(text) || DQ_MORE.test(text) || DQ_WH.test(text);
 // "Please disregard this was sent in error": the note just before it doesn't count
 const DISREGARD_NOTE = /\bdisregard\b|\bsent in error\b|\bsent by mistake\b|\bwrong driver\b/i;
+// The words of such a note that name what it takes back ("disregard the DQ",
+// "DQP was sent in error"), so they aren't read as a new DQ or DQP
+const TAKEN_BACK =
+  /\bdisregard\b(?: (?:the|this|that|my|last|previous|prior|above|earlier|his|her|security))*(?: (?:DQP|DQ(?:['’]?e?d)?|hold|denial)\b)?(?: (?:note|message|email|update|status)\b)?|\b(?:DQP|DQ(?:['’]?e?d)?|hold|denial)(?: (?:note|message|email|update|status))?(?: (?:was|were))? sent (?:in error|by mistake)\b/gi;
 const DQP_NOTE =
   /\bscheduled (?:a |the )?DQP\b|\bscheduled (?:for (?:a |the |his |her )?)?(?:DQP|in[- ]person|orientation)\b|\bDQP (?:is |was |has been |date )?scheduled\b|\bscheduled for (?:mon|tue|wed|thu|fri|sat|sun|\d)|\b(?:driver|he|she|they) (?:is|was|has been|have been|are|were) scheduled\b(?! (?:for |to )?(?:a |the )?(?:call|phone|interview|drug|test|physical))|\bscheduled (?:on )?\d{1,2}\/\d{1,2}\b|\b(?:confirmed|scheduled|booked) for (?:the )?(?:ORT|DQP|orientation)\b/i;
 export function noteKind(text: string): "hired" | "dq" | "hold" | "dqp" | "followup" {
@@ -206,7 +213,9 @@ export interface Touch {
   id: string;
   at: string;
   text: string;
+  said?: string; // the text to read a status from, if not all of it ("" for a note taken back)
 }
+export const saidIn = (t: Touch) => t.said ?? t.text;
 
 export interface PipelineDriver {
   key: string;
@@ -239,20 +248,23 @@ export interface Pipeline {
 // before it, if the name was submitted more than once).
 export function buildPipeline(inbox: PipelineInbox, settings: PipelineSettings, roster: string[]): Pipeline {
   const hidden = new Set(settings.hidden ?? []);
-  const events = inbox.events.filter((e) => !hidden.has(e.id)).sort((a, b) => a.at.localeCompare(b.at));
+  const events = [...inbox.events].sort((a, b) => a.at.localeCompare(b.at));
   const drivers: PipelineDriver[] = [];
   const byName = new Map<string, PipelineDriver[]>();
   const counts = new Map<string, number>();
-  // The site sometimes sends the same submission twice, seconds apart.
-  const lastSent = new Map<string, number>();
+  // The site sometimes sends the same submission twice, seconds apart. The
+  // copy of a removed one goes with it, but one sent again later still shows.
+  const lastSent = new Map<string, { t: number; removed: boolean }>();
   for (const e of events) {
     if (e.type !== "submission" || !e.driver) continue;
     const name = e.driver.replace(/\s+/g, " ").trim();
     const same = `${norm(name)}|${norm(e.carrier ?? "")}|${norm(e.recruiter ?? "")}`;
     const t = Date.parse(e.at);
     const prev = lastSent.get(same);
-    lastSent.set(same, t);
-    if (prev != null && t - prev < 30 * 60e3) continue;
+    const copy = !!prev && t - prev.t < (prev.removed ? 2 : 30) * 60e3;
+    const removed = hidden.has(e.id) || (copy && prev.removed);
+    lastSent.set(same, { t, removed });
+    if (copy || removed) continue;
     const d: PipelineDriver = {
       key: e.id,
       id: e.id,
@@ -304,20 +316,26 @@ export function buildPipeline(inbox: PipelineInbox, settings: PipelineSettings, 
   const unmatchedDqp: PipelineEvent[] = [];
   const lastNote = new Map<PipelineDriver, { list: Touch[]; touch: Touch }>();
   for (const e of events) {
-    if (e.type === "submission") continue;
+    if (e.type === "submission" || hidden.has(e.id)) continue;
     const d = match(e);
-    const touch = { id: e.id, at: e.at, text: maskPrivate(e.message || e.subject || "") };
-    // a note taken back: the one before it stays in the history as a plain follow-up
-    if (d && DISREGARD_NOTE.test(e.message || "")) {
+    const touch: Touch = { id: e.id, at: e.at, text: maskPrivate(e.message || e.subject || "") };
+    const takesBack = DISREGARD_NOTE.test(e.message || "");
+    if (takesBack) touch.said = touch.text.replace(TAKEN_BACK, " ");
+    // a note taken back: the one before it stays in the history as a plain
+    // follow-up that says nothing about where the driver stands
+    if (d && takesBack) {
       const last = lastNote.get(d);
-      if (last && last.list !== d.followups) {
-        last.list.splice(last.list.indexOf(last.touch), 1);
-        d.followups.push(last.touch);
-        d.followups.sort((a, b) => a.at.localeCompare(b.at));
+      if (last) {
+        last.touch.said = "";
+        if (last.list !== d.followups) {
+          last.list.splice(last.list.indexOf(last.touch), 1);
+          d.followups.push(last.touch);
+          d.followups.sort((a, b) => a.at.localeCompare(b.at));
+        }
       }
       lastNote.delete(d);
     }
-    const kind = noteKind(e.message || "");
+    const kind = noteKind(takesBack ? saidIn(touch) : e.message || "");
     if (!d) {
       (kind === "dqp" ? unmatchedDqp : unmatchedFollowups).push(e);
       continue;
@@ -343,7 +361,7 @@ export function driverStep(d: PipelineDriver): FollowStep {
   const notes = allNotes(d);
   for (let i = notes.length - 1; i >= 0; i--) {
     if (d.dq.includes(notes[i])) return "declined";
-    const s = followStep(notes[i].text);
+    const s = followStep(saidIn(notes[i]));
     if (s !== "other") return s;
   }
   return "other";
@@ -365,11 +383,13 @@ export function holdAfterDqp(d: PipelineDriver): Touch | null {
 
 // Whether the driver went to their DQP: "no show", "did not show", "missed the
 // orientation" / "showed up", "arrived at orientation", "completed the DQP".
-// No-show is checked first, so "never showed up" is a no-show.
+// No-show is checked first, so "never showed up" is a no-show. What a report
+// shows ("PSP showed 3 accidents", "a DUI showed up on his MVR", "MVR did not
+// show any violations") says nothing about the driver being there.
 const NO_SHOW_NOTE =
-  /\bno[- ]?show(?:ed|s)?\b|\b(?:did not|didn['’]?t|never|failed to|has not|hasn['’]?t) (?:show|attend|make it|arrive)|\bmissed (?:the |his |her |their )?(?:DQP|orientation)\b/i;
+  /\bno[- ]?show(?:ed|s)?\b|\b(?:did not|didn['’]?t|never|failed to|has not|hasn['’]?t) (?:show(?:ed|n)?\b(?! (?:any|an?|that|his|her|their|the|as|(?:up )?(?:on|in) (?:(?:the|his|her|their|our|my) )?(?:\w+ )?(?:reports?|mvr|psp|dac|background|clearing ?house|records?|system)))|attend|make it|arrive)|\bmissed (?:the |his |her |their )?(?:DQP|orientation)\b/i;
 const SHOW_NOTE =
-  /\bshowed(?: up)?\b|\b(?:arrived|checked in) (?:at|for|to) (?:the )?(?:DQP|orientation)\b|\b(?:is|was) (?:at|in) (?:the )?(?:DQP|orientation)\b|\b(?:completed|passed|finished|attended) (?:the |his |her |their )?(?:DQP|orientation)\b|\bin orientation\b/i;
+  /\bshowed up\b(?! (?:on|in) (?:(?:the|his|her|their|our|my) )?(?:\w+ )?(?:reports?|mvr|psp|dac|background|clearing ?house|records?|system)\b)|\b(?:driver|he|she|they) showed\b(?! (?:up|any|an?|that|his|her|their|the|me|us|as|\d+)\b)|\bshowed (?:for|to|at) (?:the |his |her |their )?(?:DQP|orientation)\b|\b(?:arrived|checked in) (?:at|for|to) (?:the )?(?:DQP|orientation)\b|\b(?:is|was) (?:at|in) (?:the )?(?:DQP|orientation)\b|\b(?:completed|passed|finished|attended) (?:the |his |her |their )?(?:DQP|orientation)\b|\bin orientation\b/i;
 
 // Did the driver show up to their DQP? The newest note since the latest DQP
 // was scheduled that says so (a DQP booked again after a no-show starts over).
@@ -378,8 +398,8 @@ export function dqpShow(d: PipelineDriver): { show: boolean; touch: Touch } | nu
   const from = d.dqp.at(-1)?.at ?? d.at;
   const notes = [...d.followups, ...d.dqp, ...d.dq, ...d.hold, ...d.hired].filter((x) => x.at >= from).sort((a, b) => b.at.localeCompare(a.at));
   for (const x of notes) {
-    if (NO_SHOW_NOTE.test(x.text)) return { show: false, touch: x };
-    if (SHOW_NOTE.test(x.text)) return { show: true, touch: x };
+    if (NO_SHOW_NOTE.test(saidIn(x))) return { show: false, touch: x };
+    if (SHOW_NOTE.test(saidIn(x))) return { show: true, touch: x };
   }
   return null;
 }

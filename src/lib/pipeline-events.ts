@@ -46,6 +46,7 @@ let since = ""; // created_at of the newest row this browser has
 const listeners = new Set<() => void>();
 let started = false;
 let running = false;
+let visit = 0; // goes up at each sign-out, so a download still under way then is dropped
 let cached: Promise<void> = Promise.resolve(); // the saved emails, read in before the first download
 
 function set(patch: Partial<PipelineRows>) {
@@ -90,8 +91,10 @@ function store<T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBReque
 }
 
 async function readCache() {
+  const mine = visit;
   try {
     let c = await store("readonly", (s) => s.get(CACHE_KEY));
+    if (mine !== visit) return;
     // saved before the move to IndexedDB
     if (!c) c = JSON.parse(localStorage.getItem(OLD_KEY) ?? "null");
     if (getCloudState().status === "signedOut") return;
@@ -113,7 +116,10 @@ async function writeCache() {
   }
 }
 
-function clear() {
+// Takes the emails (drivers' phones and emails too) off this browser. Also
+// called by cloud.ts on sign-out, for pages that never opened the pipeline.
+export function clearPipelineRows() {
+  visit++;
   since = "";
   localStorage.removeItem(OLD_KEY);
   store("readwrite", (s) => s.delete(CACHE_KEY)).catch(() => {});
@@ -124,8 +130,10 @@ function clear() {
 async function refresh() {
   if (running || !cloudReady()) return;
   running = true;
+  const mine = visit;
   try {
     await cached;
+    if (mine !== visit) return;
     const have = new Map(rows.events.map((e) => [e.id, e]));
     let newest = since;
     for (let offset = 0; ; offset += PAGE) {
@@ -138,6 +146,7 @@ async function refresh() {
       // rows saved in the same moment share a created_at, so ask from it again
       if (since) q = q.gte("created_at", since);
       const { data, error } = await q;
+      if (mine !== visit) return; // signed out meanwhile
       if (error) {
         set({ loading: false, error: error.message });
         return;
@@ -153,6 +162,8 @@ async function refresh() {
     void writeCache();
   } finally {
     running = false;
+    // signed out and in again while downloading: start over
+    if (mine !== visit) void refresh();
   }
 }
 
@@ -162,7 +173,7 @@ function start() {
   cached = readCache();
   subscribeCloud(() => {
     const { status } = getCloudState();
-    if (status === "signedOut") clear();
+    if (status === "signedOut") clearPipelineRows();
     else if (cloudReady()) void refresh();
   });
   if (cloudReady()) void refresh();

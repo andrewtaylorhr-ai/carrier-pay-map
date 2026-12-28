@@ -6,7 +6,7 @@ import { useCarrierMap } from "@/lib/carrier-map-context";
 import { usePipeline } from "@/lib/hooks/usePipeline";
 import { PipelineGrid } from "./PipelineGrid";
 import { useCloud } from "@/lib/hooks/useLocalStorage";
-import { FOLLOW_STEPS, PIPELINE_INBOX_KEY, PIPELINE_SENDER, allNotes, dayOf, dqAfterDqp, dqpShow, driverStep, type FollowStep, holdAfterDqp, noteOutcome, todayDay, type PipelineDriver, type PipelineEvent } from "@/lib/pipeline";
+import { FOLLOW_STEPS, PIPELINE_INBOX_KEY, PIPELINE_SENDER, allNotes, dayOf, dqAfterDqp, dqpShow, driverStep, type FollowStep, holdAfterDqp, noteOutcome, saidIn, todayDay, type PipelineDriver, type PipelineEvent } from "@/lib/pipeline";
 import { PIPELINE_SCRIPT } from "@/lib/pipeline-script";
 import type { RecruiterTeam } from "@/lib/carriers/types";
 
@@ -64,7 +64,7 @@ function rangeDays(r: Range, today: string): [string, string] {
 // emails), their follow-ups and their DQP schedules.
 export function PipelineApp() {
   const { recruiters, getRecruiterTeam, getRecruiterStatus, recruiterColor } = useCarrierMap();
-  const { inbox, loadingEmails, settings, setSettings, pipeline } = usePipeline();
+  const { inbox, loadingEmails, emailsError, settings, setSettings, pipeline } = usePipeline();
   const [tab, setTab] = useState<Tab>("subs");
   const [showPick, setShowPick] = useState<"" | "showed" | "noshow">("");
   const [range, setRange] = useState<Range>("week");
@@ -84,11 +84,13 @@ export function PipelineApp() {
     return d >= from && d <= to;
   };
   const query = q.trim().toLowerCase();
+  // a phone number is found however it's typed: "555-123-4567" or "5551234567"
+  const digits = /^[\d\s().+-]+$/.test(query) ? query.replace(/\D/g, "") : "";
   const pick = (d: PipelineDriver) =>
     (!who || d.recruiter === who) &&
     (!team || (d.recruiter && getRecruiterTeam(d.recruiter) === team)) &&
     (!carrier || (d.carrier ?? "").trim().toLowerCase() === carrier) &&
-    (!query || `${d.name} ${d.carrier} ${d.account} ${d.phone} ${d.email} ${d.emailRecruiter}`.toLowerCase().includes(query));
+    (!query || (digits.length >= 3 && d.phone.replace(/\D/g, "").includes(digits)) || `${d.name} ${d.carrier} ${d.account} ${d.phone} ${d.email} ${d.emailRecruiter}`.toLowerCase().includes(query));
 
   // every carrier seen in the emails, busiest first, for the carrier filter
   const carriers = useMemo(() => {
@@ -149,8 +151,9 @@ export function PipelineApp() {
       today: all.filter((d) => dayOf(d.at) === today).length,
       week: all.filter((d) => dayOf(d.at) >= w0 && dayOf(d.at) <= w1).length,
       month: all.filter((d) => dayOf(d.at).startsWith(mon)).length,
-      followWeek: all.reduce((n, d) => n + d.followups.filter((f) => dayOf(f.at) >= w0 && dayOf(f.at) <= w1).length, 0),
-      dqpMonth: all.filter((d) => !d.hired.length && !dqAfterDqp(d) && !holdAfterDqp(d) && d.dqp.some((x) => dayOf(x.at).startsWith(mon))).length,
+      // counted the same way as the Follow-ups and DQP scheduled tabs
+      followWeek: all.reduce((n, d) => n + allNotes(d).filter((f) => dayOf(f.at) >= w0 && dayOf(f.at) <= w1).length, 0),
+      dqpMonth: all.filter((d) => !d.hired.length && !dqAfterDqp(d) && !holdAfterDqp(d) && !dqpShow(d) && d.dqp.some((x) => dayOf(x.at).startsWith(mon))).length,
       dqpDqMonth: all.filter((d) => {
         const x = dqAfterDqp(d);
         return !!x && dayOf(x.at).startsWith(mon);
@@ -202,9 +205,10 @@ export function PipelineApp() {
           <span>Sign in with Manager sign-in (open the menu, top left) to see the emails.</span>
         ) : waiting ? (
           <span>Loading the emails…</span>
-        ) : (
+        ) : emailsError ? null : (
           <span>No emails yet. Set up the Gmail script once and the page fills in by itself.</span>
         )}
+        {emailsError && <span className="text-[#ff9a9d]">Couldn&apos;t load the newest emails: {emailsError}. Trying again every few minutes.</span>}
         <div className="ml-auto flex items-center gap-2">
           <button type="button" className="ghostBtn" onClick={() => setPanel(panel === "names" ? "" : "names")}>
             <UserCog size={14} /> Recruiter names
@@ -216,7 +220,7 @@ export function PipelineApp() {
         </div>
       </div>
 
-      {(panel === "setup" || (!hasEmails && !waiting && panel !== "names")) && <SetupPanel onClose={hasEmails ? () => setPanel("") : undefined} />}
+      {(panel === "setup" || (!hasEmails && !waiting && !emailsError && panel !== "names")) && <SetupPanel onClose={hasEmails ? () => setPanel("") : undefined} />}
       {panel === "names" && (
         <NamesPanel
           rows={pipeline.emailRecruiters}
@@ -623,8 +627,10 @@ function ShowPill({ d }: { d: PipelineDriver }) {
 // Where a driver stands: hired, else what the newest note says, else the stage.
 export function driverStatus(d: PipelineDriver): { text: string; color: string } {
   const last = allNotes(d).at(-1);
-  const said = last && noteOutcome(last.text);
-  const [text, color] = d.hired.length ? ["Hired", "#22c55e"] : said ? [said.label, said.color] : d.dq.length ? ["DQ'd", "#ff6b6e"] : holdAfterDqp(d) ? ["On hold", "#f5b84a"] : d.dqp.length ? ["DQP scheduled", "#22c55e"] : d.followups.length ? ["Follow-ups", "#60a5fa"] : ["Submitted", "#f5b84a"];
+  const said = last && noteOutcome(saidIn(last));
+  // on hold too when the newest note says so with no DQP before it
+  const held = holdAfterDqp(d) || (last && d.hold.includes(last));
+  const [text, color] = d.hired.length ? ["Hired", "#22c55e"] : said ? [said.label, said.color] : d.dq.length ? ["DQ'd", "#ff6b6e"] : held ?["On hold", "#f5b84a"] : d.dqp.length ? ["DQP scheduled", "#22c55e"] : d.followups.length ? ["Follow-ups", "#60a5fa"] : ["Submitted", "#f5b84a"];
   return { text, color };
 }
 

@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Building2, ClipboardList, Menu, X, FileBarChart, GraduationCap, Receipt, GripVertical, LayoutDashboard, Map, Route, Truck, UserCheck, Workflow } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
 import { STATEMENTS_OWNER } from "@/lib/statements";
 import { RecruiterManage } from "@/components/carrier-map/RecruiterManage";
 import { ReportsMonthNav } from "@/components/reports/ReportsMonthNav";
-import { AccountBox } from "@/components/AccountBox";
+import { AccountBox, OPEN_SIGN_IN } from "@/components/AccountBox";
 
 type NavItem = {
   label: string;
@@ -45,6 +45,11 @@ export function Sidebar() {
   // The full menu stays out of the way until the menu button opens it; the
   // page keeps only a thin strip of icons.
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(OPEN_SIGN_IN, show);
+    return () => window.removeEventListener(OPEN_SIGN_IN, show);
+  }, []);
   const isOwner = useCloud().email.toLowerCase() === STATEMENTS_OWNER;
   const navItems = NAV_ITEMS.filter((n) => !n.ownerOnly || isOwner);
   const items = [

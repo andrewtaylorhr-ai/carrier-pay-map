@@ -2,10 +2,14 @@
 
 // Manager sign-in at the bottom of the sidebar. Signed in, the team's data is
 // shared across devices (cloud.ts); signed out, it isn't shown.
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Cloud, CloudOff, LoaderCircle, LogOut } from "lucide-react";
 import { signIn, signOut } from "@/lib/cloud";
 import { useCloud } from "@/lib/hooks/useLocalStorage";
+
+// Fired on window by a page's own sign-in button (SignInNote): the sidebar
+// opens the menu and this box its form.
+export const OPEN_SIGN_IN = "cpm-open-sign-in";
 
 const input =
   "w-full h-8 px-2.5 rounded-md border border-[var(--cpm-border-strong)] bg-[var(--cpm-panel)] text-[12.5px] text-[var(--cpm-text)] outline-none focus:border-[var(--cpm-accent)]";
@@ -17,6 +21,11 @@ export function AccountBox() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener(OPEN_SIGN_IN, show);
+    return () => window.removeEventListener(OPEN_SIGN_IN, show);
+  }, []);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

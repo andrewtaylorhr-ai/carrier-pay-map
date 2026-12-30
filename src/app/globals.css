@@ -18,6 +18,9 @@ body {
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
+/* scrollbars match the dark pages (inherited; .app-light sets its own) */
+html { scrollbar-color: #4d4d4d #1a1a1a; }
+
 /* --- Dark dashboard surfaces (Class A Recruiting brand: #111111 / #c90016) --- */
 .app-dark {
   --cpm-bg: #111111;
@@ -57,6 +60,7 @@ body {
    properties are inherited, so nesting one theme class inside the other
    simply overrides the --cpm-* values for that subtree. --- */
 .app-light {
+  scrollbar-color: #b4bccb #eef1f6;
   --cpm-bg: #f4f6fb;
   --cpm-map-bg: #eef1f7;
   --cpm-panel: #ffffff;
@@ -414,6 +418,30 @@ table.tracker td.noteCell:hover .noteBtn, .noteBtn:focus-visible { opacity:1; }
 .noteIn:focus { border-color:var(--cpm-accent); }
 .hireNoteLine.missing .noteIn:placeholder-shown { border-color:#a16207; }
 table.tracker thead th .wkTag { display:block; font-size:9.5px; font-weight:600; opacity:.75; }
+table.tracker thead th .wkTag.per { font-size:10px; font-weight:700; opacity:1; }
+/* the month's totals stay in view on the right, like the names on the left */
+@media (min-width: 1000px) {
+  table.tracker .pinR { position:sticky; z-index:1; }
+  table.tracker .pinR.r1 { right:0; width:96px; min-width:96px; max-width:96px; }
+  table.tracker .pinR.r2 { right:96px; width:84px; min-width:84px; max-width:84px; }
+  table.tracker .pinR.r2, table.tracker.att .pinR.r1 { box-shadow:-2px 0 0 var(--cpm-border-strong); }
+  table.tracker thead th.pinR, table.tracker tfoot td.pinR { z-index:3; }
+  /* solid, so the days don't show through as they slide under */
+  table.tracker tbody td.calc.pinR { background:var(--cpm-panel-alt); }
+  table.tracker tbody td.calc.pinR.sub { background:color-mix(in srgb, #ea8a0c 16%, var(--cpm-bg)); }
+  table.tracker tbody tr.formerRow td.calc.pinR { background:color-mix(in srgb, #e5484d 22%, var(--cpm-bg)); }
+  table.tracker tbody tr.newRow td.calc.pinR { background:color-mix(in srgb, #0ea5e9 18%, var(--cpm-bg)); }
+}
+/* a phone has no room for the frozen DQP and Hire columns: only # and the name stay */
+@media (max-width: 720px) {
+  table.tracker .stick.c1, table.tracker .stick.c2, table.tracker .stick.c3 { left:auto; z-index:0; box-shadow:none; }
+  table.tracker thead th.stick.c1, table.tracker thead th.stick.c2, table.tracker thead th.stick.c3 { z-index:2; }
+  table.tracker tfoot td.stick.c1, table.tracker tfoot td.stick.c2, table.tracker tfoot td.stick.c3 { z-index:1; }
+  table.tracker .stick.name, table.tracker:has(.stick.c3) .stick.name { min-width:110px; width:110px; max-width:110px; overflow:hidden; text-overflow:ellipsis; box-shadow:2px 0 0 var(--cpm-border-strong); }
+}
+.trackerHelp { max-width:900px; font-size:13px; line-height:1.5; color:var(--cpm-text-dim); }
+.trackerHelp ul { display:flex; flex-direction:column; gap:5px; padding-left:18px; list-style:disc; }
+.trackerHelp b { color:var(--cpm-text); }
 table.tracker thead th .offTag { display:block; max-width:64px; margin:1px auto 0; white-space:normal; line-height:1.15; font-size:9px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; opacity:.85; }
 .kindPick { display:flex; flex-shrink:0; border:1px solid var(--cpm-border-strong); border-radius:6px; overflow:hidden; }
 .kindPick button { height:28px; padding:0 8px; font-size:11.5px; font-weight:700; color:var(--cpm-text-dim); background:var(--cpm-bg); cursor:pointer; }

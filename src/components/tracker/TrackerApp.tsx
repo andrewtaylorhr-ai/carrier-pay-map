@@ -38,6 +38,7 @@ import {
 import { HireNotesBox, noteMissing, notesTitle } from "./HireNotes";
 import { SubNotesBox, subsTitle, type EmailSub } from "./SubNotes";
 import { AttNoteBox, NEEDS_REASON } from "./AttNote";
+import { SignInNote } from "@/components/SignInNote";
 
 const DEFAULT_ROW_COLOR = "#475569";
 const FORMER_ROW_COLOR = "#e5484d";
@@ -64,7 +65,7 @@ export function TrackerApp() {
 
   const weeks = useMemo(() => monthWeeks(ym), [ym]);
   const days = weeks.flatMap((w) => w.days);
-  const { pipeline } = usePipeline();
+  const { pipeline, loadingEmails } = usePipeline();
   // Submissions from the Driver Pipeline emails fill the day cells; a number
   // typed by hand stays when it's higher.
   const emailSubs = useMemo(() => submissionsByDay(pipeline, ym), [pipeline, ym]);
@@ -128,6 +129,10 @@ export function TrackerApp() {
       </>
     );
   };
+
+  // which week or month a total column counts, above its name
+  const perTag = (text: string) => <span className="wkTag per">{text}</span>;
+  const weekSpan = (w: Week) => `Week ${w.idx + 1}: ${dayLabel(ym, w.days[0])} – ${dayLabel(ym, w.days.at(-1)!)}`;
 
   const updateRow = (name: string, fn: (r: TrackerRow) => TrackerRow) =>
     setData((d) => {
@@ -306,7 +311,7 @@ export function TrackerApp() {
     if (!wrap || !today) return;
     const first = weeks.find((w) => w.days.includes(today))?.days[0];
     const th = wrap.querySelector<HTMLElement>(`thead th[data-col="${ym}/d${first}"]`);
-    const frozen = [...wrap.querySelectorAll<HTMLElement>("thead th.stick")].at(-1);
+    const frozen = [...wrap.querySelectorAll<HTMLElement>("thead th.stick")].filter((x) => getComputedStyle(x).left !== "auto").at(-1);
     if (th && frozen) wrap.scrollLeft = Math.max(0, wrap.scrollLeft + th.getBoundingClientRect().left - frozen.getBoundingClientRect().right);
   }, [ym, tab, hasTable, hasRows, today, weeks]);
 
@@ -391,6 +396,11 @@ export function TrackerApp() {
     </td>
   );
 
+  const noNumbers = !loadingEmails && !attNames.some((n) => {
+    const r = rows[n];
+    return !!r && (totalSubs(r) > 0 || totalHires(r) > 0 || !!r.dqp || !!r.atDqp || Object.keys(r.att || {}).length > 0);
+  });
+
   const markAllPresentToday = () => {
     if (!today) return;
     attNames.forEach((name) => {
@@ -400,6 +410,7 @@ export function TrackerApp() {
 
   return (
     <div className="flex flex-col gap-4">
+      <SignInNote what="The team's numbers" empty={noNumbers ? `Nothing entered for ${monthLabel(ym)} yet` : undefined} />
       <div className="flex items-center gap-3 flex-wrap">
         <div className="monthNav">
           <button type="button" onClick={() => (setNoteAt(null), setYm((m) => shiftMonth(m, -1)))} aria-label="Previous month">
@@ -510,9 +521,9 @@ export function TrackerApp() {
                 <tr>
                   <th className="stick num" {...col("num", "#")}>#</th>
                   <th className="stick name" {...col("name", "Recruiter")}>Recruiter</th>
-                  <th className="stick c1 hDqp" {...col("dqp", "DQP")}>DQP</th>
-                  <th className="stick c2 hAtDqp" {...col("atDqp", "at DQP")}>at DQP</th>
-                  <th className="stick c3 hHire" {...col("hireTotal", "Hire (month)")}>Hire</th>
+                  <th className="stick c1 hDqp" title="DQPs booked this month (typed in by the manager)" {...col("dqp", "DQP")}>{perTag("Month")}DQP</th>
+                  <th className="stick c2 hAtDqp" title="Drivers who got to their DQP this month (typed in by the manager)" {...col("atDqp", "at DQP")}>{perTag("Month")}at DQP</th>
+                  <th className="stick c3 hHire" title="Hires this month, added up from the weeks" {...col("hireTotal", "Hire (month)")}>{perTag("Month")}Hire</th>
                   {weeks.map((w) => (
                     <Fragment key={w.idx}>
                       {w.days.map((d) => (
@@ -520,18 +531,22 @@ export function TrackerApp() {
                           {dayHead(d)}
                         </th>
                       ))}
-                      <th className="hSub" {...col(`${ym}/w${w.idx}/sub`, `Week ${w.idx + 1} Submission`)}>
+                      <th className="hSub" title={weekSpan(w)} {...col(`${ym}/w${w.idx}/sub`, `Week ${w.idx + 1} Submission`)}>
+                        {perTag(`Week ${w.idx + 1}`)}
                         Submission
                       </th>
-                      <th className="hHire" {...col(`${ym}/w${w.idx}/hire`, `Week ${w.idx + 1} Hire`)}>
+                      <th className="hHire" title={weekSpan(w)} {...col(`${ym}/w${w.idx}/hire`, `Week ${w.idx + 1} Hire`)}>
+                        {perTag(`Week ${w.idx + 1}`)}
                         Hire
                       </th>
                     </Fragment>
                   ))}
-                  <th className="hSub" {...col("subTotal", "Submission (month)")}>
+                  <th className="hSub pinR r2" title="Submissions this month" {...col("subTotal", "Submission (month)")}>
+                    {perTag("Month")}
                     Submission
                   </th>
-                  <th className="hRate" {...col("rate", "App-to-Hire %")}>
+                  <th className="hRate pinR r1" title="Hires ÷ submissions this month" {...col("rate", "App-to-Hire %")}>
+                    {perTag("Month")}
                     App-to-Hire %
                   </th>
                 </tr>
@@ -623,8 +638,8 @@ export function TrackerApp() {
                               })()}
                             </Fragment>
                           ))}
-                          <td className="calc sub">{totalSubs(r)}</td>
-                          <td className="calc">{appToHire(totalSubs(r), totalHires(r))}</td>
+                          <td className="calc sub pinR r2">{totalSubs(r)}</td>
+                          <td className="calc pinR r1">{appToHire(totalSubs(r), totalHires(r))}</td>
                         </tr>
                       );
                     })}
@@ -660,8 +675,8 @@ export function TrackerApp() {
                       <td>{colSum((r) => r?.hire?.[w.idx] ?? 0)}</td>
                     </Fragment>
                   ))}
-                  <td>{grandSubs}</td>
-                  <td>{appToHire(grandSubs, grandHires)}</td>
+                  <td className="pinR r2">{grandSubs}</td>
+                  <td className="pinR r1">{appToHire(grandSubs, grandHires)}</td>
                 </tr>
               </tfoot>
             </table>
@@ -686,7 +701,7 @@ export function TrackerApp() {
                     Absent
                   </th>
                   <th {...col("off", "Off")}>Off</th>
-                  <th className="hRate" {...col("attRate", "Attendance %")}>
+                  <th className="hRate pinR r1" {...col("attRate", "Attendance %")}>
                     Attendance %
                   </th>
                 </tr>
@@ -756,7 +771,7 @@ export function TrackerApp() {
                           <td className="calc">{c.L}</td>
                           <td className="calc">{c.A}</td>
                           <td className="calc">{c.O}</td>
-                          <td className="calc">{c.rate}</td>
+                          <td className="calc pinR r1">{c.rate}</td>
                         </tr>
                       );
                     })}
@@ -853,24 +868,46 @@ export function TrackerApp() {
         />
       )}
 
-      <div className="text-[11.5px] text-[var(--cpm-text-faint)]">
+      <div className="trackerHelp">
         {tab === "subs" ? (
-          <>
-            Type submissions per day and hires per week — weekly and monthly totals, the TOTAL row and App-to-Hire % fill
-            in by themselves. Enter / arrow keys move between cells. Click the note on a day's submission cell to see each driver submitted that day and their carrier (from the emails), or add others by hand. Click the note on a week's Hire cell to add each driver's full name, company and hire date (red corner = names added, yellow = names missing). Click a # to color rows, or a header to color it; drag a # up or down to move the row. Saved for the team when a manager is signed in.
-          </>
+          <ul>
+            <li>
+              <b>Fill in:</b> type submissions per day and hires per week. Totals and App-to-Hire % (hires ÷ submissions) fill in by themselves. Enter and the arrow keys move between cells.
+            </li>
+            <li>
+              <b>DQP</b> = DQPs booked this month. <b>at DQP</b> = drivers who got to their DQP. A manager types both in.
+            </li>
+            <li>
+              <b>Drivers submitted:</b> click the note on a day&apos;s cell to see who was submitted and to which carrier, or to add others by hand.
+            </li>
+            <li>
+              <b>Drivers hired:</b> click the note on a week&apos;s Hire cell to add each driver&apos;s name, company and hire date. Red corner = names added, yellow = names missing.
+            </li>
+            <li>
+              <b>Colors and order:</b> click a # or a header to color it. Drag a # up or down to move the row.
+            </li>
+          </ul>
         ) : (
-          <>
-            Click a day to cycle{" "}
+          <ul>
+            <li>
+            <b>Mark a day:</b> click it to cycle{" "}
             {(["P", "L", "A", "O"] as Attendance[]).map((a) => (
               <span key={a} className={`attCell a${a} legend`}>
                 {a}
               </span>
             ))}{" "}
-            (Present, Late, Absent, Off). Shift-click goes back, right-click clears. A blue P means present because that day has a
-            submission. On an L, A or O day, click the note in the cell&apos;s corner to write the reason (red corner = reason written,
-            yellow = reason missing). Attendance % = (present + late) ÷ days worked or missed.
-          </>
+            (Present, Late, Absent, Off). Shift-click goes back, right-click clears.
+            </li>
+            <li>
+              <b>Blue P</b> = present because that day has a submission.
+            </li>
+            <li>
+              <b>Reasons:</b> on an L, A or O day, click the note in the cell&apos;s corner to write why. Red corner = reason written, yellow = reason missing.
+            </li>
+            <li>
+              <b>Attendance %</b> = (present + late) ÷ days worked or missed.
+            </li>
+          </ul>
         )}
       </div>
     </div>

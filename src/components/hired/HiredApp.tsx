@@ -4,7 +4,7 @@
 // Department Excel file; days the file doesn't have use the site's own
 // submissions. A chosen file shows as a preview until a manager saves it.
 import { useMemo, useRef, useState, type ReactNode } from "react";
-import { Building2, CalendarDays, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, Download, FileUp, Percent, Save, Search, Send, Trophy, Users, X } from "lucide-react";
+import { Building2, CalendarDays, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, Download, Percent, Save, Search, Send, Trophy, Users, X } from "lucide-react";
 import { OPEN_SIGN_IN } from "@/components/AccountBox";
 import { SignInNote } from "@/components/SignInNote";
 import { StatCard } from "@/components/shared/StatCard";
@@ -237,7 +237,6 @@ export function HiredApp() {
   const { recruiters, getRecruiterStatus, trainees } = useCarrierMap();
   const [draft, setDraft] = useState<Pick<HiredData, "drivers" | "subs"> | null>(null); // a chosen file, not saved yet
   const [problem, setProblem] = useState("");
-  const [reading, setReading] = useState(false);
   const [view, setView] = useState<"month" | "year">("month");
   const [pickedYm, setYm] = useState("");
   const [find, setFind] = useState("");
@@ -313,9 +312,6 @@ export function HiredApp() {
   const choose = async (file: File | undefined) => {
     if (!file) return;
     setProblem("");
-    setReading(true);
-    // let "Reading…" show first: a big file holds the page for a moment
-    await new Promise((r) => setTimeout(r, 50));
     try {
       setDraft(readHiredFile(await file.arrayBuffer()));
       setYm("");
@@ -323,7 +319,6 @@ export function HiredApp() {
     } catch (e) {
       setProblem(e instanceof Error ? e.message : "Couldn't read this file.");
     } finally {
-      setReading(false);
       if (fileRef.current) fileRef.current.value = "";
     }
   };
@@ -336,7 +331,7 @@ export function HiredApp() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SignInNote what="The hired drivers" empty={signedIn && !draft && saved.drivers.length > 0 && !saved.subs ? "Load the Excel file again to add its submissions" : undefined} />
+      <SignInNote what="The hired drivers" />
 
       <div className="flex items-center gap-3 flex-wrap">
         <div className="segTabs">
@@ -359,10 +354,8 @@ export function HiredApp() {
           </div>
         )}
         <div className="flex gap-2 flex-wrap ml-auto">
+          {/* no button on purpose: whoever maintains the site loads the file through this hidden field */}
           <input ref={fileRef} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={(e) => choose(e.target.files?.[0])} aria-label="HR Department Excel file" />
-          <button type="button" className="ghostBtn" disabled={reading} onClick={() => fileRef.current?.click()}>
-            <FileUp size={14} /> {reading ? "Reading…" : "Load HR Department Excel"}
-          </button>
           <button type="button" className="primaryBtn" disabled={!list.length} onClick={() => (view === "month" ? exportHiredMonth(all, ym, totals, unsplit, working) : exportHiredYear(all, year, yearSubs, working))}>
             <Download size={14} /> Download Excel
           </button>
@@ -392,7 +385,7 @@ export function HiredApp() {
       {!all.length ? (
         (signedIn || cloud.status === "signedOut") && (
           <div className={`${card} px-4 py-10 text-center text-[13px] text-[var(--cpm-text-dim)]`}>
-            {signedIn ? "No hired drivers yet. Load the HR Department Excel file to fill this page." : "Sign in to see the hired drivers."}
+            {signedIn ? "The hired drivers haven't been added yet." : "Sign in to see the hired drivers."}
           </div>
         )
       ) : (

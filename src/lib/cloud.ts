@@ -36,6 +36,7 @@ export const SHARED_KEYS = new Set([
   "cpm_trainingSettings",
   "cdlPayMapPipelineInbox", // written only by the Gmail script (pipeline-script.ts)
   "cdlPayMapPipeline",
+  "cdlPayMapHiredDrivers", // the HR Excel file's hired drivers (hired.ts)
 ]);
 
 // Fired on window when shared values in localStorage changed; detail is the

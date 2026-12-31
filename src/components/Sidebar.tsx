@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Building2, ClipboardList, Menu, X, FileBarChart, GraduationCap, Receipt, GripVertical, LayoutDashboard, Map, Route, Truck, UserCheck, Workflow } from "lucide-react";
+import { Building2, ClipboardList, Award, Menu, X, FileBarChart, GraduationCap, Receipt, GripVertical, LayoutDashboard, Map, Route, Truck, UserCheck, Workflow } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
 import { STATEMENTS_OWNER } from "@/lib/statements";
@@ -25,6 +25,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Team Overview", icon: LayoutDashboard, href: "/overview" },
   { label: "Daily Tracker", icon: ClipboardList, href: "/tracker" },
   { label: "Driver Pipeline", icon: Workflow, href: "/pipeline" },
+  { label: "Hired Drivers", icon: Award, href: "/hired" },
   { label: "Reports", icon: FileBarChart, href: "/reports" },
   { label: "Statements", icon: Receipt, href: "/statements", ownerOnly: true },
   { label: "Training", icon: GraduationCap, href: "/training" },

@@ -187,7 +187,14 @@ function readSubs(sheet: XLSX.WorkSheet | undefined): SheetSubs {
   return subs;
 }
 
-// "YYYY-MM" -> recruiter -> submissions, from the sheet and from the site
+// Submissions counted for the team but not for any one recruiter
+export const UNSPLIT = "Not split by recruiter";
+
+// Until November 2026 the submission emails named this person for everybody's
+// submissions, so on them the name doesn't say whose driver it was.
+const SHARED_SENDER = "andrew tate";
+
+// "YYYY-MM" -> recruiter (or UNSPLIT) -> submissions, from the sheet and from the site
 // (Daily Tracker and Driver Pipeline). Both can hold the same day, so each day
 // counts from the one that has more. siteName turns a sheet name into the
 // site's spelling.
@@ -201,8 +208,11 @@ export function subsByMonth(sheet: SheetSubs | undefined, tracker: TrackerData, 
   };
   for (const [name, byYm] of Object.entries(sheet?.days ?? {}))
     for (const [ym, days] of Object.entries(byYm)) for (const [d, n] of Object.entries(days)) add(at(ym).sheet, d, siteName(name), n);
-  for (const ym of new Set([...Object.keys(tracker.months), ...pipeline.drivers.map((d) => dayOf(d.at).slice(0, 7))]))
-    for (const [name, r] of Object.entries(withEmailSubs(tracker.months[ym] || {}, submissionsByDay(pipeline, ym))))
+  const isShared = (d: Pipeline["drivers"][number]) => d.emailRecruiter.toLowerCase() === SHARED_SENDER;
+  for (const d of pipeline.drivers) if (d.recruiter && isShared(d)) add(at(dayOf(d.at).slice(0, 7)).site, String(Number(dayOf(d.at).slice(8))), UNSPLIT, 1);
+  const named = { ...pipeline, drivers: pipeline.drivers.filter((d) => !isShared(d)) };
+  for (const ym of new Set([...Object.keys(tracker.months), ...named.drivers.map((d) => dayOf(d.at).slice(0, 7))]))
+    for (const [name, r] of Object.entries(withEmailSubs(tracker.months[ym] || {}, submissionsByDay(named, ym))))
       for (const [d, n] of Object.entries(r.sub ?? {})) if (n > 0) add(at(ym).site, d, name, n);
   const sum = (day?: Record<string, number>) => Object.values(day ?? {}).reduce((a, b) => a + b, 0);
   const out: Record<string, Record<string, number>> = {};
@@ -212,6 +222,10 @@ export function subsByMonth(sheet: SheetSubs | undefined, tracker: TrackerData, 
         const row = (out[ym] ??= {});
         row[name] = (row[name] ?? 0) + n;
       }
+  for (const [ym, n] of Object.entries(sheet?.unsplit ?? {})) {
+    const row = (out[ym] ??= {});
+    row[UNSPLIT] = (row[UNSPLIT] ?? 0) + n;
+  }
   return out;
 }
 
@@ -226,7 +240,7 @@ export interface RecruiterTotal {
 export function recruiterTotals(drivers: HiredDriver[], subs: Record<string, Record<string, number>>, inPeriod: (ym: string) => boolean): RecruiterTotal[] {
   const m = new Map<string, RecruiterTotal>();
   const at = (name: string) => m.get(name) ?? m.set(name, { name, subs: 0, hires: 0, known: 0 }).get(name)!;
-  for (const [ym, row] of Object.entries(subs)) if (inPeriod(ym)) for (const [name, n] of Object.entries(row)) at(name).subs += n;
+  for (const [ym, row] of Object.entries(subs)) if (inPeriod(ym)) for (const [name, n] of Object.entries(row)) if (name !== UNSPLIT) at(name).subs += n;
   for (const d of drivers) {
     const ym = d.date.slice(0, 7);
     if (!inPeriod(ym)) continue;
@@ -239,6 +253,20 @@ export function recruiterTotals(drivers: HiredDriver[], subs: Record<string, Rec
 
 export const sumTotals = (list: RecruiterTotal[]) =>
   list.reduce((t, r) => ({ name: "", subs: t.subs + r.subs, hires: t.hires + r.hires, known: t.known + r.known }), { name: "", subs: 0, hires: 0, known: 0 });
+
+// The team's total, submissions without a recruiter included. In a month with
+// many of those the whole team's submissions are in, so all its hires compare.
+export function teamTotal(drivers: HiredDriver[], subs: Record<string, Record<string, number>>, inPeriod: (ym: string) => boolean): RecruiterTotal {
+  const months = new Set([...Object.keys(subs), ...drivers.map((d) => d.date.slice(0, 7))].filter(inPeriod));
+  return sumTotals(
+    [...months].map((ym) => {
+      const t = sumTotals(recruiterTotals(drivers, subs, (m) => m === ym));
+      const unsplit = subs[ym]?.[UNSPLIT] ?? 0;
+      const all = t.subs + unsplit;
+      return { ...t, subs: all, known: unsplit && unsplit >= all * 0.1 ? t.hires : t.known };
+    })
+  );
+}
 
 // Hires out of submissions. Hires in a month without that recruiter's
 // submissions are left out; null when that leaves nothing to compare.
@@ -261,7 +289,7 @@ export function subsRows(subs: Record<string, Record<string, number>>, year: str
       r.total += n;
     }
   }
-  return [...m.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  return [...m.values()].sort((a, b) => Number(a.name === UNSPLIT) - Number(b.name === UNSPLIT) || b.total - a.total || a.name.localeCompare(b.name));
 }
 
 export interface HiredCount {
@@ -286,7 +314,6 @@ export function byMonth(list: HiredDriver[], pick: (d: HiredDriver) => string): 
   });
 }
 
-export const UNSPLIT = "Not split by recruiter";
 export const totalRow = (rows: MonthRow[], name = "Total"): MonthRow => ({
   name,
   months: MONTHS.map((_, i) => rows.reduce((s, r) => s + r.months[i], 0)),
@@ -312,15 +339,14 @@ function addSheet(wb: XLSX.WorkBook, name: string, ws: XLSX.WorkSheet, widths: n
   XLSX.utils.book_append_sheet(wb, ws, name);
 }
 
-export function exportHiredMonth(all: HiredDriver[], ym: string, totals: RecruiterTotal[], unsplit: number, working: (name: string) => boolean) {
-  const sum = sumTotals(totals);
+export function exportHiredMonth(all: HiredDriver[], ym: string, totals: RecruiterTotal[], unsplit: number, sum: RecruiterTotal, working: (name: string) => boolean) {
   const list = all.filter((d) => d.date.startsWith(ym));
   const wb = XLSX.utils.book_new();
   const count = (title: string, pick: (d: HiredDriver) => string) => [[title, "Hired"], ...countHired(list, pick).map((c) => [c.name, c.n]), []];
   addSheet(
     wb,
     "Summary",
-    XLSX.utils.aoa_to_sheet([["Hired drivers", monthLabel(ym)], ["Hired", list.length], ["Submissions", sum.subs + unsplit], [], ...count("Carrier", (d) => d.carrier)]),
+    XLSX.utils.aoa_to_sheet([["Hired drivers", monthLabel(ym)], ["Hired", list.length], ["Submissions", sum.subs], [], ...count("Carrier", (d) => d.carrier)]),
     [24, 16]
   );
   addSheet(
@@ -329,8 +355,8 @@ export function exportHiredMonth(all: HiredDriver[], ym: string, totals: Recruit
     XLSX.utils.aoa_to_sheet([
       ["Recruiter", "Working now", "Submissions", "Hired", "Hire %"],
       ...totals.map((t) => [t.name, working(t.name) ? "Yes" : "No", t.subs, t.hires, rateText(hireRate(t))]),
-      ...(unsplit ? [["Not split by recruiter", "", unsplit, "", ""]] : []),
-      ["TOTAL", "", sum.subs + unsplit, sum.hires, rateText(hireRate(sum))],
+      ...(unsplit ? [[UNSPLIT, "", unsplit, "", ""]] : []),
+      ["TOTAL", "", sum.subs, sum.hires, rateText(hireRate(sum))],
     ]),
     [24, 12, 12, 8, 8]
   );

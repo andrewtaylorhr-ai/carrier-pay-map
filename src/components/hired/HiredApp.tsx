@@ -12,7 +12,7 @@ import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
 import { usePipeline } from "@/lib/hooks/usePipeline";
 import { useCarrierMap } from "@/lib/carrier-map-context";
 import {
-  EMPTY_HIRED, HIRED_KEY, MONTHS, UNSPLIT, byMonth, countHired, exportHiredMonth, exportHiredYear, hireRate, rateText, readHiredFile, recruiterTotals, subsByMonth, subsRows, sumTotals, totalRow, yearsOf,
+  EMPTY_HIRED, HIRED_KEY, MONTHS, UNSPLIT, byMonth, countHired, exportHiredMonth, exportHiredYear, hireRate, rateText, readHiredFile, recruiterTotals, subsByMonth, subsRows, sumTotals, teamTotal, totalRow, yearsOf,
   type HiredData, type HiredDriver, type MonthRow, type RecruiterTotal,
 } from "@/lib/hired";
 import { EMPTY_TRACKER, monthLabel, shiftMonth, toMondayWeeks, type TrackerData } from "@/lib/tracker";
@@ -74,12 +74,14 @@ function FormerToggle({ n, open, onClick }: { n: number; open: boolean; onClick:
   );
 }
 
+// Names the Excel file writes differently from the site (told by the user)
+const SAME_ON_SITE: Record<string, string> = { criston: "cris", yna: "yna rose", aw: "andrew" };
+
 // Submissions, hires and hire % per recruiter: who works here first, the rest folded.
-function RecruiterTable({ rows, unsplit, working }: { rows: RecruiterTotal[]; unsplit: number; working: (name: string) => boolean }) {
+function RecruiterTable({ rows, unsplit, total, working }: { rows: RecruiterTotal[]; unsplit: number; total: RecruiterTotal; working: (name: string) => boolean }) {
   const [open, setOpen] = useState(true);
   const now = rows.filter((r) => working(r.name));
   const left = rows.filter((r) => !working(r.name));
-  const all = sumTotals(rows);
   const line = (key: string, name: ReactNode, t: RecruiterTotal, cls = "", rate = hireRate(t)) => (
     <tr key={key} className={`border-t border-[var(--cpm-border)] ${cls}`}>
       <td className={td}>{name}</td>
@@ -103,7 +105,7 @@ function RecruiterTable({ rows, unsplit, working }: { rows: RecruiterTotal[]; un
         {left.length > 0 && line("former", <FormerToggle n={left.length} open={open} onClick={() => setOpen(!open)} />, sumTotals(left), "bg-[var(--cpm-panel-alt)]")}
         {open && left.map((r) => line(r.name, <span className="pl-5 text-[var(--cpm-text-dim)]">{r.name}</span>, r))}
         {unsplit > 0 && line("unsplit", UNSPLIT, { name: "", subs: unsplit, hires: 0, known: 0 }, "", null)}
-        {line("total", "Team total", { ...all, subs: all.subs + unsplit }, "font-bold bg-[var(--cpm-panel-alt)]", hireRate(all))}
+        {line("total", "Team total", total, "font-bold bg-[var(--cpm-panel-alt)]")}
       </tbody>
     </table>
   );
@@ -250,7 +252,7 @@ export function HiredApp() {
     const known = new Map([...recruiters, ...Object.keys(trainees)].map((r) => [r.trim().toLowerCase(), r]));
     return (name: string) => {
       const n = name.toLowerCase();
-      return known.get(n) ?? (n === "criston" ? known.get("cris") : undefined) ?? (settings.aliases[name] || name);
+      return known.get(n) ?? known.get(SAME_ON_SITE[n] ?? "") ?? (settings.aliases[name] || name);
     };
   }, [recruiters, trainees, settings.aliases]);
   // Works here now: on the site's team list and not marked as former there.
@@ -258,8 +260,6 @@ export function HiredApp() {
   const working = (name: string) => !signedIn || (getRecruiterStatus(name) !== "inactive" && (recruiters.includes(name) || name in trainees));
   const all = useMemo(() => source.drivers.map((d) => ({ ...d, recruiter: siteName(d.recruiter) })), [source.drivers, siteName]);
   const subs = useMemo(() => subsByMonth(source.subs, tracker, pipeline, siteName), [source.subs, tracker, pipeline, siteName]);
-  const unsplitIn = (period: string) =>
-    Object.entries(source.subs?.unsplit ?? {}).reduce((s, [m, n]) => s + (m.startsWith(period) ? n : 0), 0);
   const undated = all.filter((d) => !d.date).length;
   const years = useMemo(() => yearsOf(all), [all]);
   // opens on the newest month that has hires
@@ -280,20 +280,15 @@ export function HiredApp() {
   const list = view === "month" ? month : inYear;
   const period = view === "month" ? ym : year;
   const totals = recruiterTotals(all, subs, (m) => m.startsWith(period));
-  const sum = sumTotals(totals);
-  const unsplit = unsplitIn(period);
-  const subsTotal = (p: string) => Object.entries(subs).reduce((s, [m, row]) => s + (m.startsWith(p) ? Object.values(row).reduce((a, b) => a + b, 0) : 0), 0) + unsplitIn(p);
+  const sum = teamTotal(all, subs, (m) => m.startsWith(period));
+  const unsplit = Object.entries(subs).reduce((s, [m, row]) => s + (m.startsWith(period) ? (row[UNSPLIT] ?? 0) : 0), 0);
+  const subsTotal = (p: string) => Object.entries(subs).reduce((s, [m, row]) => s + (m.startsWith(p) ? Object.values(row).reduce((a, b) => a + b, 0) : 0), 0);
   const missing = sum.hires - sum.known;
-  const withUnsplit = (rows: MonthRow[], y: string): MonthRow[] => {
-    const months = MONTHS.map((_, i) => unsplitIn(`${y}-${String(i + 1).padStart(2, "0")}`));
-    const n = months.reduce((a, b) => a + b, 0);
-    return n ? [...rows, { name: UNSPLIT, months, total: n }] : rows;
-  };
-  const yearSubs = withUnsplit(subsRows(subs, year), year);
-  const allYearSubs = [...new Set([...Object.keys(subs), ...Object.keys(source.subs?.unsplit ?? {})].map((m) => m.slice(0, 4)))]
+  const yearSubs = subsRows(subs, year);
+  const allYearSubs = [...new Set(Object.keys(subs).map((m) => m.slice(0, 4)))]
     .sort()
     .reverse()
-    .map((y) => totalRow(withUnsplit(subsRows(subs, y), y), y));
+    .map((y) => totalRow(subsRows(subs, y), y));
   const openMonth = (y: string, m: number) => {
     setYm(`${y}-${String(m + 1).padStart(2, "0")}`);
     setView("month");
@@ -356,7 +351,7 @@ export function HiredApp() {
         <div className="flex gap-2 flex-wrap ml-auto">
           {/* no button on purpose: whoever maintains the site loads the file through this hidden field */}
           <input ref={fileRef} type="file" accept=".xlsx,.xlsm" className="hidden" onChange={(e) => choose(e.target.files?.[0])} aria-label="HR Department Excel file" />
-          <button type="button" className="primaryBtn" disabled={!list.length} onClick={() => (view === "month" ? exportHiredMonth(all, ym, totals, unsplit, working) : exportHiredYear(all, year, yearSubs, working))}>
+          <button type="button" className="primaryBtn" disabled={!list.length} onClick={() => (view === "month" ? exportHiredMonth(all, ym, totals, unsplit, sum, working) : exportHiredYear(all, year, yearSubs, working))}>
             <Download size={14} /> Download Excel
           </button>
         </div>
@@ -399,8 +394,8 @@ export function HiredApp() {
             <StatCard
               icon={Send}
               label="Submissions"
-              value={sum.subs + unsplit ? (sum.subs + unsplit).toLocaleString("en-US") : "—"}
-              sub={view === "month" ? change(sum.subs + unsplit, subsTotal(prevYm), monthLabel(prevYm)) : undefined}
+              value={sum.subs ? (sum.subs).toLocaleString("en-US") : "—"}
+              sub={view === "month" ? change(sum.subs, subsTotal(prevYm), monthLabel(prevYm)) : undefined}
               color="blue"
             />
             <StatCard icon={Percent} label="Hire %" value={rateText(hireRate(sum))} sub={missing ? `from ${sum.known} of ${sum.hires} hires` : "hired ÷ submissions"} color="purple" />
@@ -445,7 +440,7 @@ export function HiredApp() {
           {view === "month" && (month.length > 0 || sum.subs > 0) && (
             <div className="grid gap-4 items-start lg:grid-cols-2">
               <Panel title="By recruiter">
-                <RecruiterTable rows={totals} unsplit={unsplit} working={working} />
+                <RecruiterTable rows={totals} unsplit={unsplit} total={sum} working={working} />
               </Panel>
               <Panel title="By carrier">
                 <CountTable label="Carrier" list={month} pick={carrierOf} />

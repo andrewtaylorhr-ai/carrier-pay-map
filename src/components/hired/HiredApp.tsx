@@ -6,6 +6,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Building2, CalendarDays, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, Download, Percent, Save, Search, Send, Trophy, Users, X } from "lucide-react";
 import { OPEN_SIGN_IN } from "@/components/AccountBox";
+import { HiredMap, stateName } from "@/components/hired/HiredMap";
 import { SignInNote } from "@/components/SignInNote";
 import { StatCard } from "@/components/shared/StatCard";
 import { useCloud, useLocalStorageState } from "@/lib/hooks/useLocalStorage";
@@ -242,6 +243,7 @@ export function HiredApp() {
   const [view, setView] = useState<"month" | "year">("month");
   const [pickedYm, setYm] = useState("");
   const [find, setFind] = useState("");
+  const [state, setState] = useState(""); // picked on the map, two letters
   const fileRef = useRef<HTMLInputElement>(null);
 
   const source = draft ?? saved;
@@ -294,7 +296,8 @@ export function HiredApp() {
     setView("month");
   };
   const words = find.trim().toLowerCase();
-  const shown = words ? list.filter((d) => [d.driver, d.recruiter, d.carrier, d.job, d.state].join(" ").toLowerCase().includes(words)) : list;
+  const inState = state ? list.filter((d) => d.state === state) : list;
+  const shown = words ? inState.filter((d) => [d.driver, d.recruiter, d.carrier, d.job, d.state].join(" ").toLowerCase().includes(words)) : inState;
   const top = countHired(list, recruiterOf)[0];
   const topCarrier = countHired(list, carrierOf)[0];
   const canNext = view === "month" ? ym < newest : year < newest.slice(0, 4);
@@ -414,6 +417,10 @@ export function HiredApp() {
             </p>
           )}
 
+          <Panel title={`Hired drivers by state, ${view === "month" ? monthLabel(ym) : year}`}>
+            <HiredMap list={list} all={all} period={view === "month" ? monthLabel(ym) : year} picked={state} onPick={setState} />
+          </Panel>
+
           {view === "year" && (
             <>
               <Panel title="Hired, all years">
@@ -449,7 +456,7 @@ export function HiredApp() {
           )}
 
           <Panel
-            title={`Hired drivers, ${view === "month" ? monthLabel(ym) : year} (${shown.length})`}
+            title={`Hired drivers, ${view === "month" ? monthLabel(ym) : year}${state && `, ${stateName(state)}`} (${shown.length})`}
             right={
               <label className="flex items-center gap-2 px-2.5 h-8 rounded-lg border border-[var(--cpm-border-strong)]">
                 <Search size={14} className="text-[var(--cpm-text-dim)]" />

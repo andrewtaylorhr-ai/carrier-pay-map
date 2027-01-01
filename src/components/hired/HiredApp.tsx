@@ -76,16 +76,16 @@ function FormerToggle({ n, open, onClick }: { n: number; open: boolean; onClick:
 
 // Submissions, hires and hire % per recruiter: who works here first, the rest folded.
 function RecruiterTable({ rows, unsplit, working }: { rows: RecruiterTotal[]; unsplit: number; working: (name: string) => boolean }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const now = rows.filter((r) => working(r.name));
   const left = rows.filter((r) => !working(r.name));
   const all = sumTotals(rows);
-  const line = (key: string, name: ReactNode, t: RecruiterTotal, cls = "") => (
+  const line = (key: string, name: ReactNode, t: RecruiterTotal, cls = "", rate = hireRate(t)) => (
     <tr key={key} className={`border-t border-[var(--cpm-border)] ${cls}`}>
       <td className={td}>{name}</td>
       <td className={`${td} ${num}`}>{t.subs || <span className="text-[var(--cpm-text-faint)]">–</span>}</td>
       <td className={`${td} ${num} font-semibold`}>{t.hires || <span className="font-normal text-[var(--cpm-text-faint)]">–</span>}</td>
-      <td className={`${td} ${num} text-[var(--cpm-text-dim)]`}>{rateText(hireRate(t))}</td>
+      <td className={`${td} ${num} text-[var(--cpm-text-dim)]`}>{rateText(rate)}</td>
     </tr>
   );
   return (
@@ -102,8 +102,8 @@ function RecruiterTable({ rows, unsplit, working }: { rows: RecruiterTotal[]; un
         {now.map((r) => line(r.name, r.name, r))}
         {left.length > 0 && line("former", <FormerToggle n={left.length} open={open} onClick={() => setOpen(!open)} />, sumTotals(left), "bg-[var(--cpm-panel-alt)]")}
         {open && left.map((r) => line(r.name, <span className="pl-5 text-[var(--cpm-text-dim)]">{r.name}</span>, r))}
-        {unsplit > 0 && line("unsplit", UNSPLIT, { name: "", subs: unsplit, hires: 0, known: 0 })}
-        {line("total", "Total", { ...all, subs: all.subs + unsplit }, "font-bold bg-[var(--cpm-panel-alt)]")}
+        {unsplit > 0 && line("unsplit", UNSPLIT, { name: "", subs: unsplit, hires: 0, known: 0 }, "", null)}
+        {line("total", "Team total", { ...all, subs: all.subs + unsplit }, "font-bold bg-[var(--cpm-panel-alt)]", hireRate(all))}
       </tbody>
     </table>
   );
@@ -126,7 +126,7 @@ function MonthTable({
   working?: (name: string) => boolean;
   total?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const max = Math.max(1, ...rows.flatMap((r) => r.months));
   const now = working ? rows.filter((r) => r.name === UNSPLIT || working(r.name)) : rows;
   const left = working ? rows.filter((r) => r.name !== UNSPLIT && !working(r.name)) : [];
@@ -331,7 +331,7 @@ export function HiredApp() {
 
   return (
     <div className="flex flex-col gap-4">
-      <SignInNote what="The hired drivers" />
+      <SignInNote what="The submissions and hired drivers" />
 
       <div className="flex items-center gap-3 flex-wrap">
         <div className="segTabs">
@@ -385,7 +385,7 @@ export function HiredApp() {
       {!all.length ? (
         (signedIn || cloud.status === "signedOut") && (
           <div className={`${card} px-4 py-10 text-center text-[13px] text-[var(--cpm-text-dim)]`}>
-            {signedIn ? "The hired drivers haven't been added yet." : "Sign in to see the hired drivers."}
+            {signedIn ? "The hired drivers and submissions haven't been added yet." : "The monthly and yearly numbers appear here after a manager signs in."}
           </div>
         )
       ) : (
@@ -403,7 +403,7 @@ export function HiredApp() {
               sub={view === "month" ? change(sum.subs + unsplit, subsTotal(prevYm), monthLabel(prevYm)) : undefined}
               color="blue"
             />
-            <StatCard icon={Percent} label="Hire %" value={rateText(hireRate(sum))} sub={hireRate(sum) == null ? "submissions incomplete" : "hired ÷ submissions"} color="purple" />
+            <StatCard icon={Percent} label="Hire %" value={rateText(hireRate(sum))} sub={missing ? `from ${sum.known} of ${sum.hires} hires` : "hired ÷ submissions"} color="purple" />
             {view === "month" ? (
               <StatCard icon={CalendarRange} label={`Hired in ${year}`} value={String(inYear.length)} sub="whole year" color="blue" />
             ) : (
@@ -413,9 +413,9 @@ export function HiredApp() {
             <StatCard icon={Building2} label="Top carrier" value={topCarrier?.name ?? "—"} sub={topCarrier && `${topCarrier.n} hired`} color="blue" />
           </div>
 
-          {sum.hires > 0 && hireRate(sum) == null && (
+          {missing > 0 && (
             <p className="text-[13px] leading-relaxed text-[var(--cpm-text)] max-w-[80ch]">
-              <b>Submissions are incomplete for {view === "month" ? monthLabel(ym) : year}.</b> {missing} of the {sum.hires} hired drivers belong to recruiters whose submissions aren&apos;t recorded for that month, so there is no total Hire %.
+              <b>Submissions are incomplete for {view === "month" ? monthLabel(ym) : year}.</b> {missing} of the {sum.hires} hired drivers belong to recruiters whose submissions aren&apos;t recorded for that month. They count as hired, but Hire % leaves them out.
             </p>
           )}
 
@@ -429,14 +429,14 @@ export function HiredApp() {
                   <MonthTable label="Year" rows={allYearSubs} onRow={(y) => setYm(`${y}${ym.slice(4)}`)} onMonth={openMonth} />
                 </Panel>
               )}
-              <Panel title={`${year} hired by recruiter`}>
-                <MonthTable label="Recruiter" rows={byMonth(inYear, recruiterOf)} working={working} total />
-              </Panel>
               {yearSubs.length > 0 && (
                 <Panel title={`${year} submissions by recruiter`}>
                   <MonthTable label="Recruiter" rows={yearSubs} working={working} total />
                 </Panel>
               )}
+              <Panel title={`${year} hired by recruiter`}>
+                <MonthTable label="Recruiter" rows={byMonth(inYear, recruiterOf)} working={working} total />
+              </Panel>
               <Panel title={`${year} hired by carrier`}>
                 <MonthTable label="Carrier" rows={byMonth(inYear, carrierOf)} total />
               </Panel>

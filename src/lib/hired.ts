@@ -240,9 +240,9 @@ export function recruiterTotals(drivers: HiredDriver[], subs: Record<string, Rec
 export const sumTotals = (list: RecruiterTotal[]) =>
   list.reduce((t, r) => ({ name: "", subs: t.subs + r.subs, hires: t.hires + r.hires, known: t.known + r.known }), { name: "", subs: 0, hires: 0, known: 0 });
 
-// Hires out of submissions; null when more than a tenth of the hires have no
-// submissions recorded to compare with.
-export const hireRate = (t: RecruiterTotal) => (t.subs && t.known >= t.hires * 0.9 ? (t.hires / t.subs) * 100 : null);
+// Hires out of submissions. Hires in a month without that recruiter's
+// submissions are left out; null when that leaves nothing to compare.
+export const hireRate = (t: RecruiterTotal) => (t.subs && (t.known || !t.hires) ? (t.known / t.subs) * 100 : null);
 export const rateText = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)}%`);
 
 export interface MonthRow {

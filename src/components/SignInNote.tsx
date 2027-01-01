@@ -14,6 +14,7 @@ export function SignInNote({ what, empty }: { what: string; empty?: string }) {
         <CloudOff size={16} className="shrink-0 text-[#f5b84a]" />
         <span className="flex-1 min-w-[200px]">
           <b>You&apos;re signed out.</b> {what} show after a manager signs in. Anything typed now isn&apos;t saved.
+          {cloud.message && ` ${cloud.message}`}
         </span>
         <button type="button" className="primaryBtn" onClick={() => window.dispatchEvent(new Event(OPEN_SIGN_IN))}>
           <LogIn size={14} /> Manager sign-in
@@ -23,7 +24,11 @@ export function SignInNote({ what, empty }: { what: string; empty?: string }) {
   if (cloud.status === "loading" || cloud.status === "syncing")
     return (
       <div className="flex items-center gap-2 text-[12.5px] text-[var(--cpm-text-dim)]">
-        <LoaderCircle size={14} className="animate-spin" /> Loading the team&apos;s numbers…
+        <LoaderCircle size={14} className="animate-spin shrink-0" />
+        <span>
+          {cloud.status === "loading" ? `Checking your sign-in… ${what} show after a manager signs in.` : "Signed in. Loading the team's numbers…"}
+          {cloud.message && <b className="text-[var(--cpm-text)]"> {cloud.message}</b>}
+        </span>
       </div>
     );
   return (

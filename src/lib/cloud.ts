@@ -126,6 +126,12 @@ export function subscribeCloud(listener: () => void) {
 function start() {
   if (started || typeof window === "undefined") return;
   started = true;
+  // A sign-in check that gets no answer (bad connection) shows the page as
+  // signed out, so nobody waits on "Loading"; if the answer still comes, the
+  // team's data loads as usual.
+  setTimeout(() => {
+    if (state.status === "loading") setState({ status: "signedOut", message: "Checking your sign-in took too long. Refresh the page, or sign in again." });
+  }, 8000);
   sb().auth.onAuthStateChange((event, session) => {
     // run outside the auth callback (supabase-js advises against awaiting in it)
     setTimeout(() => {
@@ -141,6 +147,11 @@ function start() {
 async function pull(email: string) {
   if (state.status === "syncing" || (cloudReady() && state.email === email)) return;
   setState({ status: "syncing", email, message: "", pending: [] });
+  // Only says so and keeps waiting: going on without the team's data could
+  // save an old copy over it.
+  setTimeout(() => {
+    if (state.status === "syncing") setState({ message: "This is taking longer than usual. Check the internet connection and refresh the page." });
+  }, 15000);
   const list = await sb().from(TABLE).select("key,updated_at");
   if (list.error) {
     // keep working from this browser's copy
@@ -178,6 +189,7 @@ async function pull(email: string) {
     if (up.error) setState({ message: `Couldn't upload this browser's data: ${up.error.message}` });
   }
   listen();
+  if (state.message.startsWith("This is taking")) setState({ message: "" });
   const late = stale.filter((k) => LATE_KEYS.has(k));
   const full = () => (tooBig.length ? { message: `This browser's storage is full; couldn't load ${tooBig.join(", ")}` } : {});
   setState({ status: "ready", pending: late, ...full() });
